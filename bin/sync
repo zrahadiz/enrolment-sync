@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Console\CreateSchemaCommand;
+use Symfony\Component\Console\Application;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$application = new Application(
+    'Enrolment Sync',
+    '0.1.0',
+);
+
+$application->addCommand(
+    new CreateSchemaCommand(
+        dirname(__DIR__) . '/database/schema.sql',
+    ),
+);
+
+exit($application->run());

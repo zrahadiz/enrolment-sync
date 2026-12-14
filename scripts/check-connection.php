@@ -2,52 +2,55 @@
 
 declare(strict_types=1);
 
-$host = getenv('DB_HOST') ?: 'db';
-$port = getenv('DB_PORT') ?: '5432';
-$database = getenv('DB_NAME') ?: 'sync';
-$username = getenv('DB_USER') ?: 'sync';
-$password = getenv('DB_PASSWORD') ?: 'sync';
+use App\Database\ConnectionFactory;
+use App\Database\DatabaseConfig;
 
-$dsn = sprintf(
-    'pgsql:host=%s;port=%s;dbname=%s',
-    $host,
-    $port,
-    $database
-);
+require dirname(__DIR__) . '/vendor/autoload.php';
 
 try {
-    $pdo = new PDO(
-        $dsn,
-        $username,
-        $password,
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
-    );
+    $config = DatabaseConfig::fromEnvironment();
 
-    $statement = $pdo->query(
+    $connection = (new ConnectionFactory($config))->create();
+
+    $statement = $connection->query(
         'SELECT
             current_database() AS database,
             current_user AS username,
             current_schema() AS schema,
+            current_setting(\'TimeZone\') AS timezone,
             version() AS version'
     );
 
-    $result = $statement->fetch();
+    if ($statement === false) {
+        throw new RuntimeException(
+            'Could not execute database diagnostic query.'
+        );
+    }
+
+    $result = $statement->fetch(PDO::FETCH_ASSOC);
+
+    if (!is_array($result)) {
+        throw new RuntimeException(
+            'Database diagnostic query returned no results.'
+        );
+    }
 
     echo "Database connection successful!" . PHP_EOL;
-    echo "Database: " . $result['database'] . PHP_EOL;
-    echo "Username: " . $result['username'] . PHP_EOL;
-    echo "Schema: " . $result['schema'] . PHP_EOL;
-    echo "Version: " . $result['version'] . PHP_EOL;
-} catch (PDOException $exception) {
+
+    foreach ($result as $key => $value) {
+        if (is_scalar($value)) {
+            echo ucfirst((string) $key)
+                . ': '
+                . (string) $value
+                . PHP_EOL;
+        }
+    }
+} catch (Throwable $exception) {
     fwrite(
         STDERR,
-        "Database connection failed: "
+        'Database connection failed: '
         . $exception->getMessage()
-        . PHP_EOL
+        . PHP_EOL,
     );
 
     exit(1);
