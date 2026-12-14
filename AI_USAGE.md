@@ -33,3 +33,7 @@ The first timestamp implementation included a defensive false check on Auckland 
 ## Phase 4D: Row validation
 
 Codex assisted with the validation design and implementation. The developer chose the public reason-code compromise, validation precedence and role/status case handling after discussing the ambiguity in the brief.
+
+## Phase 5A: Staging foundation
+
+Codex assisted with the staging design and implementation. The developer approved temporary SQLite staging for dry runs and reversible byte-safe storage of raw fields.

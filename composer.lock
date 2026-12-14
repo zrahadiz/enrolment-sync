@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "192d0ff0c77d366b63b3ae51c495fd87",
+    "content-hash": "dc3dd96cd366ae91127540054218989c",
     "packages": [
         {
             "name": "fig/http-message-util",
@@ -3274,6 +3274,7 @@
         "php": "~8.4.0",
         "ext-pdo": "*",
         "ext-pdo_pgsql": "*",
+        "ext-pdo_sqlite": "*",
         "ext-mbstring": "*",
         "ext-intl": "*"
     },

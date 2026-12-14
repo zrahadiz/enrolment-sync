@@ -51,3 +51,11 @@ Timestamps use the offset-free form YYYY-MM-DDTHH:MM:SS with an optional fractio
 Role and status values are trimmed and compared case-insensitively against their allowed values. All applicable field errors are retained. When several errors occur, the primary public reason is selected in this order: missing_field, invalid_email, bad_date, ends_before_start. Within a reason, errors follow the required field order.
 
 The brief's fixed public reason list has no code for an invalid role, status or text encoding. These errors use missing_field as a compromise, with a specific field-level error explaining the actual problem; this stretches the literal meaning of that public code and should be clarified with the challenge owner. Text containing invalid UTF-8 or a NUL byte is rejected, because it cannot be safely stored as PostgreSQL text/JSON. Email syntax is checked with PHP's FILTER_VALIDATE_EMAIL, which does not accept internationalised email addresses.
+
+## DEC-023: Staging dry runs and raw data
+
+**Status:** Accepted
+
+Persistent preview rows use PostgreSQL staging tables. A CLI dry run uses a private temporary SQLite file for staging and must not write to PostgreSQL. The temporary file is removed on normal cleanup and best-effort object destruction; abnormal termination may leave a file and requires an operational cleanup strategy. SQLite is a temporary processing store, not a replacement for the PostgreSQL application database.
+
+Staged raw column names and values use a versioned, reversible base64 encoding inside JSON, preserving invalid UTF-8 and NUL bytes without placing them directly in PostgreSQL JSONB. Future reject export must decode the values and protect spreadsheet consumers. The staging representation preserves decoded CSV fields, not the original CSV quoting or line terminators.
