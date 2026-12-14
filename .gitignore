@@ -1,0 +1,37 @@
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# PHP dependencies
+/vendor/
+
+# PHP testing
+/.phpunit.cache/
+/.phpunit.result.cache
+/coverage/
+
+# Frontend dependencies
+/web/node_modules/
+/web/dist/
+/web/coverage/
+/web/.vite/
+
+# Application runtime files
+/storage/uploads/
+/storage/exports/
+/storage/logs/
+
+# Logs
+*.log
+
+# IDE and editor
+.idea/
+.vscode/
+*.swp
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
