@@ -15,3 +15,7 @@ During verification, PHPStan reported an if.alwaysFalse error for the transactio
 The implementation was revised to centralise transaction ownership in PHP and separate rollback handling into a dedicated method.
 
 The revised implementation requires verification through PHPStan, PHPUnit, repeated schema initialisation, and integration tests covering transaction rollback.
+
+## Phase 4A: Import foundation
+
+Codex assisted with reviewing the challenge and repository, planning Phase 4, and implementing the initial import types and CSV row representation. The developer reviews the design and code, and verification results are reported alongside the milestone.
