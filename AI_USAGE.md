@@ -23,3 +23,9 @@ Codex assisted with reviewing the challenge and repository, planning Phase 4, an
 ## Phase 4B: CSV reader
 
 Codex discussed bounded record reading and blank-record handling with the developer, who chose the documented policies, and assisted with implementing and testing the streaming reader.
+
+## Phase 4C: Normalisation
+
+Codex assisted with implementing and testing email, name, course code and timestamp normalisation. The developer chose the timestamp format, precision and daylight-saving ambiguity policies.
+
+The first timestamp implementation included a defensive false check on Auckland timezone transitions. PHPStan reported that this check was always false for the named timezone; the redundant branch was removed and the checks were rerun.

@@ -37,3 +37,9 @@ Blank and space/tab-only logical data records are retained with their original d
 **Status:** Accepted
 
 The reader defaults to a configurable maximum of 1,048,576 raw bytes per logical record. The count includes CSV syntax, embedded newlines, any terminating LF or CRLF, and a UTF-8 BOM when present in the header. The limit is checked during reading. An oversized record causes a file-level parsing failure identifying its logical record number; header errors use record 0. Unrecoverable parse failures must not result in partially applied enrolment changes. Phase 4 only reads records; the future import engine must enforce this guarantee and test it.
+
+## DEC-021: Local timestamp parsing
+
+**Status:** Accepted
+
+Timestamps use the offset-free form YYYY-MM-DDTHH:MM:SS with an optional fraction of one to six digits. Surrounding whitespace is trimmed. Longer fractions are rejected to avoid silently losing precision. Timestamps must represent valid calendar values and a unique local time in Pacific/Auckland; nonexistent daylight-saving times and repeated ambiguous times are rejected. Valid timestamps are converted to UTC.
