@@ -59,3 +59,9 @@ Codex assisted with the shared import runner, CLI command and separate-process i
 ## Phase 6B: Performance measurement
 
 Codex assisted with the synthetic CLI benchmark and bounded diff-batch tuning. The first 200,000-row dry run passed, but the benchmark was stopped during apply after the overall run had exceeded ten minutes while processing 10-row diff batches. Cleanup of its isolated schema and temporary directory was verified. The batch limit was raised to 200 while retaining the encoded-byte cap, and a fresh 200,000-row run completed successfully.
+
+## Phase 7A: HTTP foundation
+
+Codex assisted with the Slim application entry point, liveness endpoint, container server command and route tests.
+
+PHPStan reported that the initial Slim application return type lacked its generic type. The factory was revised to construct the application with an explicit response factory and document the container type before rerunning the checks.
