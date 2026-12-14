@@ -1,0 +1,21 @@
+* text=auto
+
+*.php text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.neon text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+
+Dockerfile text eol=lf
+bin/sync text eol=lf
+
+# Preserve CSV fixtures exactly as provided
+*.csv -text
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.zip binary
