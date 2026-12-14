@@ -42,7 +42,6 @@ try {
     echo "Username: " . $result['username'] . PHP_EOL;
     echo "Schema: " . $result['schema'] . PHP_EOL;
     echo "Version: " . $result['version'] . PHP_EOL;
-
 } catch (PDOException $exception) {
     fwrite(
         STDERR,
