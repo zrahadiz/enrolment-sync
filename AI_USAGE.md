@@ -45,3 +45,9 @@ Codex assisted with the SQL classification and tests. The developer approved giv
 ## Phase 5C: Snapshot lookup (in progress)
 
 Codex assisted with the bounded PostgreSQL snapshot reader and database diff implementation. The developer chose the equal-timestamp reason and restricted shared-name candidates to eligible rows. Tests include an injected staged-write failure to check rollback and a separate-connection snapshot check.
+
+## Phase 5D: Applying a preview
+
+Codex assisted with the transactional apply service and tests. The developer chose the already-applied response and outdated-preview status.
+
+The initial integration-test helper was named count, which conflicted with a final PHPUnit method. The test run and PHPStan exposed the conflict, and the helper was renamed. PHPStan also flagged an inline transaction-state check; rollback was moved to a helper, following the existing schema-management pattern.

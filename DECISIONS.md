@@ -81,3 +81,9 @@ An older enrolment timestamp is skipped. An equal timestamp with identical enrol
 Only rows eligible for enrolment creation, update or unchanged can propose a shared person name. The newest eligible timestamp wins; ties choose the earliest data record. Existing person data changes only when that timestamp is newer than the person's stored timestamp. A person change includes its owner line and is shown on each eligible row for that person; it affects all enrolments of that person. Rows skipped for stale or equal-timestamp differences cannot change a name.
 
 Preview lookups use a repeatable-read or serializable PostgreSQL snapshot. Temporary dry-run staging requires a read-only PostgreSQL transaction. Persistent preview results and their base revision are saved in the same transaction; the caller must commit or roll back that transaction. A savepoint rolls back staged diff writes if diff calculation fails. All writers must follow the revision protocol before apply can be considered concurrency-safe.
+
+## DEC-027: Repeated and outdated preview applications
+
+**Status:** Accepted
+
+Applying an already-applied preview returns an already-applied result without changing domain data. An outdated preview is marked outdated and applies no domain changes; a fresh preview is required. Apply serialises application writers using the singleton revision row, verifies the preview against its base revision and stored values, and commits domain changes, job status and any revision increment together. The revision advances only when domain data changes.
