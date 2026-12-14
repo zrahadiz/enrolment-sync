@@ -29,3 +29,7 @@ Codex discussed bounded record reading and blank-record handling with the develo
 Codex assisted with implementing and testing email, name, course code and timestamp normalisation. The developer chose the timestamp format, precision and daylight-saving ambiguity policies.
 
 The first timestamp implementation included a defensive false check on Auckland timezone transitions. PHPStan reported that this check was always false for the named timezone; the redundant branch was removed and the checks were rerun.
+
+## Phase 4D: Row validation
+
+Codex assisted with the validation design and implementation. The developer chose the public reason-code compromise, validation precedence and role/status case handling after discussing the ambiguity in the brief.

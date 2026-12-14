@@ -43,3 +43,11 @@ The reader defaults to a configurable maximum of 1,048,576 raw bytes per logical
 **Status:** Accepted
 
 Timestamps use the offset-free form YYYY-MM-DDTHH:MM:SS with an optional fraction of one to six digits. Surrounding whitespace is trimmed. Longer fractions are rejected to avoid silently losing precision. Timestamps must represent valid calendar values and a unique local time in Pacific/Auckland; nonexistent daylight-saving times and repeated ambiguous times are rejected. Valid timestamps are converted to UTC.
+
+## DEC-022: Row validation and public reason codes
+
+**Status:** Accepted
+
+Role and status values are trimmed and compared case-insensitively against their allowed values. All applicable field errors are retained. When several errors occur, the primary public reason is selected in this order: missing_field, invalid_email, bad_date, ends_before_start. Within a reason, errors follow the required field order.
+
+The brief's fixed public reason list has no code for an invalid role, status or text encoding. These errors use missing_field as a compromise, with a specific field-level error explaining the actual problem; this stretches the literal meaning of that public code and should be clarified with the challenge owner. Text containing invalid UTF-8 or a NUL byte is rejected, because it cannot be safely stored as PostgreSQL text/JSON. Email syntax is checked with PHP's FILTER_VALIDATE_EMAIL, which does not accept internationalised email addresses.
