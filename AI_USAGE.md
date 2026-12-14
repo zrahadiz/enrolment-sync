@@ -51,3 +51,7 @@ Codex assisted with the bounded PostgreSQL snapshot reader and database diff imp
 Codex assisted with the transactional apply service and tests. The developer chose the already-applied response and outdated-preview status.
 
 The initial integration-test helper was named count, which conflicted with a final PHPUnit method. The test run and PHPStan exposed the conflict, and the helper was renamed. PHPStan also flagged an inline transaction-state check; rollback was moved to a helper, following the existing schema-management pattern.
+
+## Phase 6A: Import CLI
+
+Codex assisted with the shared import runner, CLI command and separate-process integration tests. PHPStan identified a redundant null check in the initial runner, which was removed before verification.

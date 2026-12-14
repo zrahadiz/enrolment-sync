@@ -87,3 +87,9 @@ Preview lookups use a repeatable-read or serializable PostgreSQL snapshot. Tempo
 **Status:** Accepted
 
 Applying an already-applied preview returns an already-applied result without changing domain data. An outdated preview is marked outdated and applies no domain changes; a fresh preview is required. Apply serialises application writers using the singleton revision row, verifies the preview against its base revision and stored values, and commits domain changes, job status and any revision increment together. The revision advances only when domain data changes.
+
+## DEC-028: CLI result and exit status
+
+**Status:** Proposed for developer review
+
+The CLI exits successfully after a completed preview or import even when individual rows are skipped or conflicted; those outcomes are reported per row. A missing file or processing failure returns a non-zero status. Missing required command values or an unsupported output format return status 2. Symfony Console handles other invalid options. JSON output contains only the required rows object on standard output; diagnostics go to standard error.
