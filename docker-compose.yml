@@ -33,6 +33,12 @@ services:
       DB_USER: ${DB_USER:-sync}
       DB_PASSWORD: ${DB_PASSWORD:-sync}
       DB_NAME: ${DB_NAME:-sync}
+
+      TEST_DB_HOST: ${TEST_DB_HOST:-db}
+      TEST_DB_PORT: ${TEST_DB_PORT:-5432}
+      TEST_DB_USER: ${TEST_DB_USER:-sync_test}
+      TEST_DB_PASSWORD: ${TEST_DB_PASSWORD:-sync_test}
+      TEST_DB_NAME: ${TEST_DB_NAME:-sync_test}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:

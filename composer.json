@@ -30,6 +30,8 @@
     },
     "scripts": {
         "test": "phpunit",
+        "test:unit": "phpunit --testsuite Unit",
+        "test:integration": "phpunit --testsuite Integration",
         "analyse": "phpstan analyse",
         "lint": "phpcs",
         "lint:fix": "phpcbf"
