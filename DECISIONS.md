@@ -59,3 +59,9 @@ The brief's fixed public reason list has no code for an invalid role, status or 
 Persistent preview rows use PostgreSQL staging tables. A CLI dry run uses a private temporary SQLite file for staging and must not write to PostgreSQL. The temporary file is removed on normal cleanup and best-effort object destruction; abnormal termination may leave a file and requires an operational cleanup strategy. SQLite is a temporary processing store, not a replacement for the PostgreSQL application database.
 
 Staged raw column names and values use a versioned, reversible base64 encoding inside JSON, preserving invalid UTF-8 and NUL bytes without placing them directly in PostgreSQL JSONB. Future reject export must decode the values and protect spreadsheet consumers. The staging representation preserves decoded CSV fields, not the original CSV quoting or line terminators.
+
+## DEC-024: File conflict and duplicate precedence
+
+**Status:** Accepted
+
+Validation happens before file-wide checks; invalid rows do not participate. When valid rows share a normalised email and course but contain different roles, every valid row in that group is a role conflict, including rows that would otherwise be duplicates. Otherwise the first valid email/course/role occurrence wins. Later occurrences with an older source timestamp than the first are stale; equal or newer occurrences are duplicates.

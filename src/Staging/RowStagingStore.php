@@ -21,6 +21,7 @@ final class RowStagingStore
     /** @var list<list<int|string|null>> */
     private array $pending = [];
     private int $pendingBytes = 0;
+    private bool $classified = false;
 
     private function __construct(
         private ?PDO $connection,
@@ -53,6 +54,7 @@ final class RowStagingStore
             $connection = new PDO('sqlite:' . $path, options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
             $connection->exec('PRAGMA journal_mode = MEMORY');
             $connection->exec('PRAGMA cache_size = -2048');
+            $connection->exec('PRAGMA temp_store = FILE');
             $connection->exec(
                 'CREATE TABLE import_rows (
                     import_job_id INTEGER NOT NULL, line_number INTEGER NOT NULL, raw_data TEXT NOT NULL,
@@ -62,6 +64,10 @@ final class RowStagingStore
                     change_details TEXT NOT NULL DEFAULT \'{}\',
                     PRIMARY KEY (import_job_id, line_number)
                 )'
+            );
+            $connection->exec(
+                'CREATE INDEX idx_import_rows_identity '
+                . 'ON import_rows (import_job_id, email, course_code, role, line_number)'
             );
             return new self($connection, 1, $path);
         } catch (Throwable $exception) {
@@ -74,6 +80,9 @@ final class RowStagingStore
     public function append(CsvRow $row, ValidationResult $result): void
     {
         $this->connection();
+        if ($this->classified) {
+            throw new RuntimeException('Cannot append rows after file classification.');
+        }
         if ($row->line !== $result->line) {
             throw new InvalidArgumentException('Row and validation result numbers must match.');
         }
@@ -127,6 +136,57 @@ final class RowStagingStore
         $statement->execute($parameters);
         $this->pending = [];
         $this->pendingBytes = 0;
+    }
+
+    public function classifyFileRows(): void
+    {
+        if ($this->classified) {
+            throw new RuntimeException('File rows have already been classified.');
+        }
+        $this->flush();
+        $connection = $this->connection();
+        $guard = $connection->prepare(
+            "SELECT 1 FROM import_rows WHERE import_job_id = ? AND action IS NOT NULL
+             AND reason NOT IN ('missing_field', 'invalid_email', 'bad_date', 'ends_before_start') LIMIT 1"
+        );
+        $guard->execute([$this->jobId]);
+        if ($guard->fetchColumn() !== false) {
+            throw new RuntimeException('File classification cannot run after database diff classification.');
+        }
+        $guard->closeCursor();
+
+        $statement = $connection->prepare(
+            "WITH eligible AS (
+                SELECT line_number, source_updated_at,
+                    MIN(role) OVER (PARTITION BY email, course_code) AS min_role,
+                    MAX(role) OVER (PARTITION BY email, course_code) AS max_role,
+                    ROW_NUMBER() OVER (PARTITION BY email, course_code, role ORDER BY line_number) AS occurrence,
+                    FIRST_VALUE(source_updated_at) OVER (
+                        PARTITION BY email, course_code, role ORDER BY line_number
+                    ) AS first_updated_at
+                FROM import_rows
+                WHERE import_job_id = ? AND (
+                    action IS NULL
+                )
+            )
+            UPDATE import_rows SET
+                action = CASE
+                    WHEN eligible.min_role <> eligible.max_role THEN 'conflict'
+                    WHEN eligible.occurrence > 1 THEN 'skip'
+                    ELSE NULL
+                END,
+                reason = CASE
+                    WHEN eligible.min_role <> eligible.max_role THEN 'role_conflict_in_file'
+                    WHEN eligible.occurrence > 1 AND eligible.source_updated_at < eligible.first_updated_at
+                        THEN 'stale_source'
+                    WHEN eligible.occurrence > 1 THEN 'duplicate_in_file'
+                    ELSE NULL
+                END
+            FROM eligible
+            WHERE import_rows.import_job_id = ? AND import_rows.line_number = eligible.line_number"
+        );
+        $statement->execute([$this->jobId, $this->jobId]);
+        $this->classified = true;
     }
 
     /**

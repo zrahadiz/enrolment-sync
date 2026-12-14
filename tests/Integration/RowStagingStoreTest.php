@@ -10,9 +10,65 @@ use App\Staging\ImportJobRepository;
 use App\Staging\RawRowCodec;
 use App\Staging\RowStagingStore;
 use App\Validation\RowValidator;
+use RuntimeException;
+use Tests\Support\FileClassificationScenarios;
 
 final class RowStagingStoreTest extends DatabaseTestCase
 {
+    use FileClassificationScenarios;
+
+    public function testClassifiesFileRowsInPostgres(): void
+    {
+        $jobId = (new ImportJobRepository($this->connection))->create('example.csv', str_repeat('b', 64));
+        $store = RowStagingStore::persistent($this->connection, $jobId);
+        try {
+            $this->assertFileClassification($store);
+        } finally {
+            $store->close();
+        }
+    }
+
+    public function testClassificationIsIsolatedByJob(): void
+    {
+        $jobs = new ImportJobRepository($this->connection);
+        $first = RowStagingStore::persistent($this->connection, $jobs->create('a.csv', str_repeat('c', 64)));
+        $second = RowStagingStore::persistent($this->connection, $jobs->create('b.csv', str_repeat('d', 64)));
+        try {
+            $validator = new RowValidator();
+            $student = $this->classificationRow(1, 'same@example.com', 'student', '2026-06-01T12:00:00');
+            $teacher = $this->classificationRow(1, 'same@example.com', 'teacher', '2026-06-01T12:00:00');
+            $first->append($student, $validator->validate($student));
+            $second->append($teacher, $validator->validate($teacher));
+            $second->flush();
+            $first->classifyFileRows();
+            $rows = iterator_to_array($first->rows(), false);
+            self::assertNull($rows[0]['action']);
+            self::assertNull($rows[0]['reason']);
+        } finally {
+            $first->close();
+            $second->close();
+        }
+    }
+
+    public function testRejectsClassificationAfterDatabaseDiffResults(): void
+    {
+        $jobId = (new ImportJobRepository($this->connection))->create('diff.csv', str_repeat('e', 64));
+        $store = RowStagingStore::persistent($this->connection, $jobId);
+        try {
+            $row = $this->classificationRow(1, 'same@example.com', 'student', '2026-06-01T12:00:00');
+            $store->append($row, (new RowValidator())->validate($row));
+            $store->flush();
+            $statement = $this->connection->prepare(
+                "UPDATE import_rows SET action = 'create', reason = 'ok' WHERE import_job_id = ?"
+            );
+            $statement->execute([$jobId]);
+            $this->expectException(RuntimeException::class);
+            $store->classifyFileRows();
+        } finally {
+            $store->close();
+        }
+    }
+
     public function testStagesRowsWithoutChangingDomainTables(): void
     {
         $before = [];

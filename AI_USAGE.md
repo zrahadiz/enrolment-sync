@@ -37,3 +37,7 @@ Codex assisted with the validation design and implementation. The developer chos
 ## Phase 5A: Staging foundation
 
 Codex assisted with the staging design and implementation. The developer approved temporary SQLite staging for dry runs and reversible byte-safe storage of raw fields.
+
+## Phase 5B: File-wide classification
+
+Codex assisted with the SQL classification and tests. The developer approved giving role conflicts precedence over duplicates when both apply to the same email and course.
