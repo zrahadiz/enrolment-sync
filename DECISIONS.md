@@ -65,3 +65,19 @@ Staged raw column names and values use a versioned, reversible base64 encoding i
 **Status:** Accepted
 
 Validation happens before file-wide checks; invalid rows do not participate. When valid rows share a normalised email and course but contain different roles, every valid row in that group is a role conflict, including rows that would otherwise be duplicates. Otherwise the first valid email/course/role occurrence wins. Later occurrences with an older source timestamp than the first are stale; equal or newer occurrences are duplicates.
+
+## DEC-025: Enrolments absent from a file
+
+**Status:** Provisional
+
+Retain existing enrolments that are absent from the imported file while the file's scope and missing-record behaviour are clarified. This does not establish compliance with the brief's statement that the file is the source of truth. Ask the challenge owner how to scope a snapshot, handle invalid rows, and represent absent-record changes in the preview before treating this requirement as resolved.
+
+## DEC-026: Database diff timestamps and shared names
+
+**Status:** Accepted
+
+An older enrolment timestamp is skipped. An equal timestamp with identical enrolment values is unchanged; equal timestamps with different enrolment values are skipped and explained in the change details. The fixed public reason list has no exact reason for the latter case, so stale_source is used as a documented compromise. A newer timestamp advances the enrolment watermark even when other fields match.
+
+Only rows eligible for enrolment creation, update or unchanged can propose a shared person name. The newest eligible timestamp wins; ties choose the earliest data record. Existing person data changes only when that timestamp is newer than the person's stored timestamp. A person change includes its owner line and is shown on each eligible row for that person; it affects all enrolments of that person. Rows skipped for stale or equal-timestamp differences cannot change a name.
+
+Preview lookups use a repeatable-read or serializable PostgreSQL snapshot. Temporary dry-run staging requires a read-only PostgreSQL transaction. Persistent preview results and their base revision are saved in the same transaction; the caller must commit or roll back that transaction. A savepoint rolls back staged diff writes if diff calculation fails. All writers must follow the revision protocol before apply can be considered concurrency-safe.

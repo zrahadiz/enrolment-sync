@@ -41,3 +41,7 @@ Codex assisted with the staging design and implementation. The developer approve
 ## Phase 5B: File-wide classification
 
 Codex assisted with the SQL classification and tests. The developer approved giving role conflicts precedence over duplicates when both apply to the same email and course.
+
+## Phase 5C: Snapshot lookup (in progress)
+
+Codex assisted with the bounded PostgreSQL snapshot reader and database diff implementation. The developer chose the equal-timestamp reason and restricted shared-name candidates to eligible rows. Tests include an injected staged-write failure to check rollback and a separate-connection snapshot check.
