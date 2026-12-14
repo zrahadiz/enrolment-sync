@@ -25,3 +25,15 @@ Most database integration tests execute within a transaction that is rolled back
 Tests that manage their own transactions, commit changes, or require multiple concurrent database connections must use a separate isolation and cleanup strategy.
 
 The integration test database must never be used as the application's development or production database.
+
+## DEC-019: Blank CSV records
+
+**Status:** Accepted
+
+Blank and space/tab-only logical data records are retained with their original data-record numbers. They are invalid individual records and will be classified as skip with reason missing_field by the validation/import stages. Reading continues with subsequent records. Whitespace-only content is retained without fabricating field values. A normal trailing record terminator does not create a blank record, and empty lines inside quoted fields remain part of the field.
+
+## DEC-020: Maximum CSV record size
+
+**Status:** Accepted
+
+The reader defaults to a configurable maximum of 1,048,576 raw bytes per logical record. The count includes CSV syntax, embedded newlines, any terminating LF or CRLF, and a UTF-8 BOM when present in the header. The limit is checked during reading. An oversized record causes a file-level parsing failure identifying its logical record number; header errors use record 0. Unrecoverable parse failures must not result in partially applied enrolment changes. Phase 4 only reads records; the future import engine must enforce this guarantee and test it.
