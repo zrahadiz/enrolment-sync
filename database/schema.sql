@@ -1,10 +1,3 @@
-
-BEGIN;
-
--- ============================================================
--- Domain tables
--- ============================================================
-
 CREATE TABLE IF NOT EXISTS people (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
@@ -219,4 +212,3 @@ CREATE INDEX IF NOT EXISTS idx_import_rows_action
 CREATE INDEX IF NOT EXISTS idx_import_jobs_created_at
     ON import_jobs (created_at DESC);
 
-COMMIT;

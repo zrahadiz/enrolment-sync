@@ -41,14 +41,22 @@ final readonly class SchemaManager
             );
         }
 
+        $this->connection->beginTransaction();
+
         try {
             $this->connection->exec($sql);
+            $this->connection->commit();
         } catch (Throwable $exception) {
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            $this->rollbackTransaction();
 
             throw $exception;
+        }
+    }
+
+    private function rollbackTransaction(): void
+    {
+        if ($this->connection->inTransaction()) {
+            $this->connection->rollBack();
         }
     }
 }

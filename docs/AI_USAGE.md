@@ -1,0 +1,17 @@
+# AI Usage
+
+## AI-assisted development
+
+ChatGPT was used to assist with architecture discussions, implementation planning, code suggestions, and explanations of PHP and PostgreSQL behaviour.
+
+Suggested implementations are reviewed and verified using static analysis, automated tests, and manual execution.
+
+## Example 1: Schema transaction management
+
+The initial AI-assisted SchemaManager implementation executed a SQL file containing explicit BEGIN and COMMIT statements, while PHP was responsible for rolling back failed schema operations.
+
+During verification, PHPStan reported an if.alwaysFalse error for the transaction state check in the exception handler.
+
+The implementation was revised to centralise transaction ownership in PHP and separate rollback handling into a dedicated method.
+
+The revised implementation requires verification through PHPStan, PHPUnit, repeated schema initialisation, and integration tests covering transaction rollback.
