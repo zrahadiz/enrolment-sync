@@ -77,7 +77,7 @@ final readonly class DatabaseDiffService
             }
             $updates[] = $update;
             $bytes += $size;
-            if (count($updates) === 10) {
+            if (count($updates) === 200) {
                 $store->writeDiffs($updates);
                 $updates = [];
                 $bytes = 0;

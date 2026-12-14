@@ -182,7 +182,7 @@ final class DatabaseDiffServiceTest extends DatabaseTestCase
         try {
             $validator = new RowValidator();
             $suffix = bin2hex(random_bytes(8));
-            for ($line = 1; $line <= 11; $line++) {
+            for ($line = 1; $line <= 201; $line++) {
                 $row = $this->row(
                     $line,
                     $line . $suffix . '@example.com',
@@ -197,7 +197,7 @@ final class DatabaseDiffServiceTest extends DatabaseTestCase
             $this->connection->exec(
                 "CREATE FUNCTION pg_temp.fail_diff_write() RETURNS trigger LANGUAGE plpgsql AS \$\$
                  BEGIN
-                    IF NEW.line_number = 11 AND NEW.action IS NOT NULL THEN
+                    IF NEW.line_number = 201 AND NEW.action IS NOT NULL THEN
                         RAISE EXCEPTION 'injected diff failure';
                     END IF;
                     RETURN NEW;

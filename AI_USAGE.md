@@ -55,3 +55,7 @@ The initial integration-test helper was named count, which conflicted with a fin
 ## Phase 6A: Import CLI
 
 Codex assisted with the shared import runner, CLI command and separate-process integration tests. PHPStan identified a redundant null check in the initial runner, which was removed before verification.
+
+## Phase 6B: Performance measurement
+
+Codex assisted with the synthetic CLI benchmark and bounded diff-batch tuning. The first 200,000-row dry run passed, but the benchmark was stopped during apply after the overall run had exceeded ten minutes while processing 10-row diff batches. Cleanup of its isolated schema and temporary directory was verified. The batch limit was raised to 200 while retaining the encoded-byte cap, and a fresh 200,000-row run completed successfully.

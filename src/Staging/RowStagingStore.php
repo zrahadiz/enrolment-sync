@@ -292,8 +292,8 @@ final class RowStagingStore
         if ($diffs === []) {
             return;
         }
-        if (count($diffs) > 10) {
-            throw new InvalidArgumentException('A diff batch can contain at most 10 rows.');
+        if (count($diffs) > 200) {
+            throw new InvalidArgumentException('A diff batch can contain at most 200 rows.');
         }
 
         $connection = $this->connection();
