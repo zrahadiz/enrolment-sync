@@ -54,6 +54,30 @@ export interface ApplyResult {
   already_applied: boolean;
 }
 
+export interface ConflictGroup {
+  group_line: number;
+  email: string;
+  course_code: string;
+  total: number;
+  page: number;
+  limit: number;
+  rows: Array<{
+    line: number; first_name: string; last_name: string; role: string; status: string;
+    starts_at: string; ends_at: string; source_updated_at: string;
+  }>;
+}
+
+export function getNextConflict(id: number, page = 1): Promise<{ conflict: ConflictGroup | null }> {
+  return request(`/api/imports/${id}/conflicts/next?page=${page}`);
+}
+
+export function resolveConflict(id: number, groupLine: number, selectedLine: number): Promise<{ remaining: boolean }> {
+  return request(`/api/imports/${id}/conflicts`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ group_line: groupLine, selected_line: selectedLine }),
+  });
+}
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly resultStatus?: string) {
     super(message);

@@ -30,6 +30,7 @@ final class SchemaManagerTest extends DatabaseTestCase
             [
                 'courses',
                 'enrolments',
+                'import_conflict_resolutions',
                 'import_jobs',
                 'import_rows',
                 'people',

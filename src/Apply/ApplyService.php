@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Apply;
 
+use App\Import\ConflictResolutionService;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -15,7 +16,7 @@ final readonly class ApplyService
     {
     }
 
-    public function apply(int $jobId): ApplyResult
+    public function apply(int $jobId, bool $requireResolvedConflicts = false): ApplyResult
     {
         if ($jobId < 1 || $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
             throw new InvalidArgumentException('Apply requires PostgreSQL and a positive import job ID.');
@@ -51,6 +52,12 @@ final readonly class ApplyService
             }
             if ($job['status'] !== 'previewed' || $job['base_revision'] === null) {
                 throw new ImportNotApplicableException('Import job does not have an applicable preview.');
+            }
+            if (
+                $requireResolvedConflicts
+                && (new ConflictResolutionService($this->connection))->next($jobId) !== null
+            ) {
+                throw new ImportNotApplicableException('Resolve all conflicts before applying.');
             }
 
             $writer = new ApplyWriter($this->connection);

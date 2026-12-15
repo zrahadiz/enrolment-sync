@@ -166,6 +166,19 @@ CREATE TABLE IF NOT EXISTS import_rows (
         CHECK (JSONB_TYPEOF(change_details) = 'object')
 );
 
+CREATE TABLE IF NOT EXISTS import_conflict_resolutions (
+    import_job_id BIGINT NOT NULL,
+    group_line_number BIGINT NOT NULL,
+    selected_line_number BIGINT NOT NULL,
+    PRIMARY KEY (import_job_id, group_line_number),
+    CONSTRAINT conflict_resolution_group_fk
+        FOREIGN KEY (import_job_id, group_line_number)
+        REFERENCES import_rows (import_job_id, line_number) ON DELETE CASCADE,
+    CONSTRAINT conflict_resolution_selected_fk
+        FOREIGN KEY (import_job_id, selected_line_number)
+        REFERENCES import_rows (import_job_id, line_number) ON DELETE CASCADE
+);
+
 -- ============================================================
 -- Synchronisation control
 -- ============================================================

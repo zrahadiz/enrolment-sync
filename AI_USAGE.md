@@ -129,3 +129,11 @@ Codex assisted with separating reject-field encoding and spreadsheet escaping fr
 ## Review tables and reject format
 
 Codex assisted with separating accepted and rejected preview rows into independently paginated tables and changing the reject CSV format. The developer chose original input columns followed by a readable reason; encoded bytes and spreadsheet-escaped positions are identified in that reason where needed.
+
+## Interactive conflict resolution
+
+Codex assisted with designing and implementing sequential conflict choices, persisted selections, a recalculated preview and a browser dialog. The developer chose one row per normalized person and course, with all other rows rejected. This is recorded as an explicit departure from the original all-rows-conflict requirement pending clarification. Initial verification found the schema table-list test needed the new table and that a new test fixture omitted the sample file's extra column; both were corrected. Vitest's default worker timed out on the mounted workspace, so the same tests were also run with a thread pool and from a temporary container directory.
+
+## Swiss editorial interface
+
+Codex assisted with restyling the existing interface using a Swiss editorial visual direction and responsive layouts. The existing import interactions were retained.

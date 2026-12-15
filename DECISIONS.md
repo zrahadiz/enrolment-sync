@@ -129,3 +129,11 @@ Normalized email identifies a person. A normalized email and course code identif
 Email is trimmed and lowercased. Course codes are trimmed and retain case. Names use Unicode NFC, collapse whitespace and retain case. Extra CSV columns are accepted and preserved for reject export but do not update domain fields.
 
 Invalid and conflicting rows are excluded while eligible rows can be applied together. A database failure rolls back domain writes in the apply transaction. This partial-import policy does not resolve how invalid rows should affect a full-snapshot interpretation of the file.
+
+## DEC-033: Interactive resolution of role conflicts
+
+**Status:** Accepted by the developer; confirm the departure from the challenge specification with the challenge owner.
+
+The original classification treats every valid row in a conflicting email and course group as a conflict (DEC-024). That remains the initial preview and CLI behaviour. In the web workflow, the developer chose to resolve each group separately, in order of its earliest data-record number. The user selects exactly one valid row; every other row in the group remains rejected, including any duplicates. The selected row is still subject to the normal database timestamp and change checks and can be skipped as stale.
+
+This interactive choice permits one row that the original brief says must be marked as a conflict. It is an explicit product decision pending clarification from the challenge owner, not a claim that the brief requires this behaviour. Choices are saved with the preview. Once all groups have choices, the whole database diff is recalculated against one consistent snapshot, without applying domain changes. HTTP apply requires all choices and still checks the preview revision. The CLI continues to exclude all role-conflicting rows without prompting. Preview retention under DEC-031 also applies to these saved choices.

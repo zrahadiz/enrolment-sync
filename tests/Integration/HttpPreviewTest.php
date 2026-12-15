@@ -208,6 +208,9 @@ final class HttpPreviewTest extends TestCase
     {
         $first = $this->samplePreview();
         $second = $this->samplePreview();
+        self::assertSame(409, $this->apply($first)->getStatusCode());
+        self::assertSame(200, $this->resolve($first, 15, 15)->getStatusCode());
+        self::assertSame(200, $this->resolve($second, 15, 15)->getStatusCode());
         $applied = $this->apply($first);
         self::assertSame(200, $applied->getStatusCode());
         $body = $this->json($applied);
@@ -215,7 +218,7 @@ final class HttpPreviewTest extends TestCase
         self::assertFalse($body['already_applied']);
         self::assertTrue($body['domain_changed']);
         self::assertSame(1, $body['revision']);
-        self::assertSame(32, $this->tableCount('enrolments'));
+        self::assertSame(33, $this->tableCount('enrolments'));
 
         $repeat = $this->json($this->apply($first));
         self::assertTrue($repeat['already_applied']);
@@ -225,7 +228,89 @@ final class HttpPreviewTest extends TestCase
         self::assertSame(409, $outdated->getStatusCode());
         self::assertSame('outdated', $this->json($outdated)['status']);
         self::assertSame('outdated', $this->json($this->get('/api/imports/' . $second))['status']);
-        self::assertSame(32, $this->tableCount('enrolments'));
+        self::assertSame(33, $this->tableCount('enrolments'));
+    }
+
+    public function testConflictResolutionRequiresAChoiceAndKeepsOtherRowsRejected(): void
+    {
+        $job = $this->samplePreview();
+        $group = $this->json($this->get('/api/imports/' . $job . '/conflicts/next'))['conflict'];
+        self::assertSame(15, $group['group_line']);
+        self::assertSame(2, $group['total']);
+        self::assertSame(409, $this->resolve($job, 15, 1)->getStatusCode());
+        self::assertSame(409, $this->apply($job)->getStatusCode());
+        self::assertSame(0, $this->tableCount('enrolments'));
+        self::assertFalse($this->json($this->resolve($job, 15, 16))['remaining']);
+        self::assertNull($this->json($this->get('/api/imports/' . $job . '/conflicts/next'))['conflict']);
+        $summary = $this->json($this->get('/api/imports/' . $job));
+        self::assertSame(33, $summary['counts']['create']);
+        self::assertSame(1, $summary['counts']['conflict']);
+        $rejects = (string) $this->get('/api/imports/' . $job . '/rejects.csv')->getBody();
+        self::assertStringContainsString('Not selected during conflict resolution.', $rejects);
+        self::assertSame(0, $this->tableCount('enrolments'));
+        self::assertSame(200, $this->apply($job)->getStatusCode());
+        self::assertSame(33, $this->tableCount('enrolments'));
+    }
+
+    public function testConflictGroupsAreResolvedInOrder(): void
+    {
+        $sample = file_get_contents(dirname(__DIR__, 2) . '/sample/enrolments_sample.csv');
+        self::assertIsString($sample);
+        $job = $this->previewContent(rtrim($sample, "\r\n") . "\n"
+            . 'other@example.com,A,B,MNG150,student,2026-01-01T12:00:00,'
+            . "2026-12-01T12:00:00,active,2026-01-01T12:00:00,\n"
+            . 'other@example.com,A,B,MNG150,teacher,2026-01-01T12:00:00,'
+            . "2026-12-01T12:00:00,active,2026-01-01T12:00:00,\n");
+        self::assertSame(409, $this->resolve($job, 37, 37)->getStatusCode());
+        self::assertTrue($this->json($this->resolve($job, 15, 15))['remaining']);
+        self::assertSame(409, $this->apply($job)->getStatusCode());
+        $next = $this->json($this->get('/api/imports/' . $job . '/conflicts/next'))['conflict'];
+        self::assertSame(37, $next['group_line']);
+        self::assertSame('MNG150', $next['course_code']);
+        self::assertFalse($this->json($this->resolve($job, 37, 38))['remaining']);
+        self::assertSame(0, $this->tableCount('enrolments'));
+        $summary = $this->json($this->get('/api/imports/' . $job));
+        self::assertSame(34, $summary['counts']['create']);
+        self::assertSame(2, $summary['counts']['conflict']);
+        self::assertSame(200, $this->apply($job)->getStatusCode());
+        self::assertSame(34, $this->tableCount('enrolments'));
+    }
+
+    public function testSelectedConflictStillRespectsStoredSourceTimestamp(): void
+    {
+        $header = "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n";
+        $base = 'person@example.com,A,B,ENG120,student,2026-01-01T12:00:00,2026-12-01T12:00:00,active,';
+        $initial = $this->previewContent($header . $base . "2026-06-01T12:00:00\n");
+        self::assertSame(200, $this->apply($initial)->getStatusCode());
+        $job = $this->previewContent($header . $base . "2026-01-01T12:00:00\n"
+            . str_replace(',student,', ',teacher,', $base) . "2026-02-01T12:00:00\n");
+        self::assertFalse($this->json($this->resolve($job, 1, 2))['remaining']);
+        $rows = $this->json($this->get('/api/imports/' . $job . '/rows'))['rows'];
+        self::assertSame('conflict', $rows[0]['action']);
+        self::assertSame('skip', $rows[1]['action']);
+        self::assertSame('stale_source', $rows[1]['reason']);
+        self::assertSame(200, $this->apply($job)->getStatusCode());
+        self::assertSame('student', $this->connection->query('SELECT role FROM enrolments')->fetchColumn());
+    }
+
+    public function testConflictCandidatesArePaginatedAndCanBeSelectedFromLaterPages(): void
+    {
+        $csv = "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n";
+        for ($line = 1; $line <= 12; $line++) {
+            $role = $line % 2 === 0 ? 'teacher' : 'student';
+            $csv .= "person@example.com,A,B,ENG120,$role,2026-01-01T12:00:00,"
+                . "2026-12-01T12:00:00,active,2026-01-01T12:00:00\n";
+        }
+        $job = $this->previewContent($csv);
+        $first = $this->json($this->get('/api/imports/' . $job . '/conflicts/next'))['conflict'];
+        $second = $this->json($this->get('/api/imports/' . $job . '/conflicts/next', ['page' => '2']))['conflict'];
+        self::assertSame(12, $first['total']);
+        self::assertCount(10, $first['rows']);
+        self::assertCount(2, $second['rows']);
+        self::assertFalse($this->json($this->resolve($job, 1, 12))['remaining']);
+        $summary = $this->json($this->get('/api/imports/' . $job));
+        self::assertSame(1, $summary['counts']['create']);
+        self::assertSame(11, $summary['counts']['conflict']);
     }
 
     public function testApplyAndRejectErrorsAreClear(): void
@@ -622,11 +707,22 @@ final class HttpPreviewTest extends TestCase
                 'timeout' => 30,
                 'ignore_errors' => true,
             ]]);
+            $resolveContext = stream_context_create(['http' => [
+                'method' => 'POST', 'header' => 'Content-Type: application/json',
+                'content' => '{"group_line":15,"selected_line":15}', 'timeout' => 30, 'ignore_errors' => true,
+            ]]);
+            $resolved = file_get_contents(
+                $url . '/api/imports/' . $created['id'] . '/conflicts',
+                false,
+                $resolveContext,
+            );
+            self::assertNotFalse($resolved);
+            self::assertStringContainsString('200', $http_response_header[0] ?? '');
             $applied = file_get_contents($url . '/api/imports/' . $created['id'] . '/apply', false, $applyContext);
             self::assertNotFalse($applied);
             self::assertStringContainsString('200', $http_response_header[0] ?? '');
             self::assertSame('applied', json_decode($applied, true, 512, JSON_THROW_ON_ERROR)['status']);
-            self::assertSame(32, $this->tableCount('enrolments'));
+            self::assertSame(33, $this->tableCount('enrolments'));
         } finally {
             proc_terminate($server);
             proc_close($server);
@@ -646,10 +742,40 @@ final class HttpPreviewTest extends TestCase
         return $id;
     }
 
+    private function previewContent(string $content): int
+    {
+        $path = tempnam(sys_get_temp_dir(), 'conflict_');
+        self::assertNotFalse($path);
+        try {
+            file_put_contents($path, $content);
+            $upload = new UploadedFile($path, 'conflicts.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $response = $this->app()->handle($request);
+            self::assertSame(201, $response->getStatusCode());
+            $id = $this->json($response)['id'];
+            self::assertIsInt($id);
+            return $id;
+        } finally {
+            unlink($path);
+        }
+    }
+
     private function apply(int $id): ResponseInterface
     {
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/' . $id . '/apply')
             ->withHeader('Content-Type', 'application/json');
+        return $this->app()->handle($request);
+    }
+
+    private function resolve(int $id, int $group, int $selected): ResponseInterface
+    {
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/' . $id . '/conflicts')
+            ->withHeader('Content-Type', 'application/json');
+        $request->getBody()->write(json_encode(
+            ['group_line' => $group, 'selected_line' => $selected],
+            JSON_THROW_ON_ERROR,
+        ));
         return $this->app()->handle($request);
     }
 

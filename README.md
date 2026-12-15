@@ -28,10 +28,13 @@ Schema initialization is repeatable for the current schema; it is not a database
 ## Using the web UI
 
 1. Choose a CSV file and select **Preview import**. A preview job is stored, but enrolments are not changed.
-2. Review accepted and rejected records in their separate tables, with independent filters and pagination. **Download rejects.csv** exports skipped and conflicted rows in the input column order with one additional reason column.
-3. Select **Apply import**, then **Confirm apply**. Eligible changes are applied together; skipped and conflicting rows are excluded. If another import makes the preview outdated, create a fresh preview before applying.
+2. If a person has conflicting roles in the same course, choose one record in each dialog. The other records are rejected; the selected record is still checked against stored timestamps.
+3. Review accepted and rejected records in their separate tables, with independent filters and pagination. **Download rejects.csv** exports skipped and conflicted rows in the input column order with one additional reason column.
+4. Select **Apply import**, then **Confirm apply**. Eligible changes are applied together; skipped and conflicting rows are excluded. If another import makes the preview outdated, create a fresh preview before applying.
 
-Applying a preview changes the configured application database. The sample file at `sample/enrolments_sample.csv` is useful for trying the flow. An empty database produces 32 creates, two skips and two conflicts for that sample.
+Applying a preview changes the configured application database. The sample file at `sample/enrolments_sample.csv` is useful for trying the flow. On an empty database its initial classification produces 32 creates, two skips and two conflicts; selecting one of those conflicts for the web preview produces 33 creates, two skips and one conflict. The CLI retains the original all-conflicting-rows classification. See DEC-033 for the unresolved specification difference.
+
+After updating an existing installation, run the idempotent `docker compose exec -T api php bin/sync create-schema` command to add the conflict-resolution table before using the updated web API.
 
 ## CSV format and behaviour
 

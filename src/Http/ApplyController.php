@@ -33,7 +33,7 @@ final readonly class ApplyController
             return JsonResponse::create(['error' => 'Invalid import ID.'], 400);
         }
         try {
-            $result = (new ApplyService(($this->connectionFactory)()))->apply($jobId);
+            $result = (new ApplyService(($this->connectionFactory)()))->apply($jobId, true);
             if ($result->status === ApplyStatus::Outdated) {
                 return JsonResponse::create([
                     'id' => $jobId,
@@ -50,8 +50,8 @@ final readonly class ApplyController
             ]);
         } catch (ImportJobNotFoundException) {
             return JsonResponse::create(['error' => 'Import not found.'], 404);
-        } catch (ImportNotApplicableException) {
-            return JsonResponse::create(['error' => 'Import does not have an applicable preview.'], 409);
+        } catch (ImportNotApplicableException $exception) {
+            return JsonResponse::create(['error' => $exception->getMessage()], 409);
         } catch (Throwable) {
             return JsonResponse::create(['error' => 'Could not apply the import preview.'], 500);
         }
