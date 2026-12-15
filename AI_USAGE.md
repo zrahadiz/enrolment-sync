@@ -121,3 +121,7 @@ Codex assisted with moving file-input and drag-and-drop interactions into the up
 ## Apply workflow refactor
 
 Codex assisted with grouping apply confirmation, result and error state in a React hook. An interaction test verifies retrying after a connection failure when the server reports that the preview was already applied.
+
+## Reject export refactor
+
+Codex assisted with separating reject-field encoding and spreadsheet escaping from CSV streaming. Unit tests check byte recovery, header encoding and formula protection.

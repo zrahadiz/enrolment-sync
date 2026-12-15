@@ -12,8 +12,11 @@ use RuntimeException;
 
 final readonly class RejectCsvExporter
 {
-    public function __construct(private PDO $connection, private RawRowCodec $codec = new RawRowCodec())
-    {
+    public function __construct(
+        private PDO $connection,
+        private RawRowCodec $codec = new RawRowCodec(),
+        private RejectFieldEncoder $fieldEncoder = new RejectFieldEncoder(),
+    ) {
     }
 
     public function write(int $jobId, StreamInterface $output): void
@@ -29,9 +32,7 @@ final readonly class RejectCsvExporter
                 throw new RuntimeException('Invalid staged raw data.');
             }
             $row = $this->codec->decode((int) $first['line_number'], $first['raw_data']);
-            foreach ($row->header->columns as $column) {
-                $headers[] = $this->isText($column) ? 'input:' . $column : 'input_bytes:' . base64_encode($column);
-            }
+            $headers = $this->fieldEncoder->headers($row->header->columns);
         }
 
         $buffer = fopen('php://temp/maxmemory:2097152', 'w+b');
@@ -48,22 +49,9 @@ final readonly class RejectCsvExporter
                     throw new RuntimeException('Invalid staged reject.');
                 }
                 $raw = $this->codec->decode((int) $stored['line_number'], $stored['raw_data']);
-                $values = [];
-                $encoded = [];
-                $escaped = [];
-                foreach ($raw->values as $index => $value) {
-                    if (!$this->isText($value)) {
-                        $value = base64_encode($value);
-                        $encoded[] = $index + 1;
-                    }
-                    [$value, $wasEscaped] = $this->spreadsheetSafe($value);
-                    if ($wasEscaped) {
-                        $escaped[] = $index + 1;
-                    }
-                    $values[] = $value;
-                }
+                $fields = $this->fieldEncoder->values($raw->values);
                 $explanation = is_string($stored['explanation']) ? $stored['explanation'] : '';
-                [$explanation] = $this->spreadsheetSafe($explanation);
+                [$explanation] = $this->fieldEncoder->spreadsheetSafe($explanation);
                 $this->writeRow($output, $buffer, array_merge([
                     (string) $raw->line,
                     (string) $stored['action'],
@@ -71,9 +59,9 @@ final readonly class RejectCsvExporter
                     $stored['validation_errors'],
                     $explanation,
                     $raw->isBlank ? 'true' : 'false',
-                    json_encode($encoded, JSON_THROW_ON_ERROR),
-                    json_encode($escaped, JSON_THROW_ON_ERROR),
-                ], $values));
+                    json_encode($fields['encoded'], JSON_THROW_ON_ERROR),
+                    json_encode($fields['escaped'], JSON_THROW_ON_ERROR),
+                ], $fields['values']));
             }
         } finally {
             fclose($buffer);
@@ -100,20 +88,6 @@ final readonly class RejectCsvExporter
             }
             $statement->closeCursor();
         } while ($count === 5);
-    }
-
-    private function isText(string $value): bool
-    {
-        return mb_check_encoding($value, 'UTF-8') && !str_contains($value, "\0");
-    }
-
-    /** @return array{string, bool} */
-    private function spreadsheetSafe(string $value): array
-    {
-        if (preg_match('/\A(?:[\s\p{Z}\p{C}]*[=+\-@]|[\t\r\n])/u', $value) === 1) {
-            return ["'" . $value, true];
-        }
-        return [$value, false];
     }
 
     /**
