@@ -65,3 +65,9 @@ Codex assisted with the synthetic CLI benchmark and bounded diff-batch tuning. T
 Codex assisted with the Slim application entry point, liveness endpoint, container server command and route tests.
 
 PHPStan reported that the initial Slim application return type lacked its generic type. The factory was revised to construct the application with an explicit response factory and document the container type before rerunning the checks.
+
+## Phase 7B: HTTP preview and retrieval
+
+Codex assisted with reusing the import staging core for HTTP previews, bounded uploads, paginated result retrieval and their tests.
+
+PHPStan reported the initial upload loop's repeated EOF check as always true. The loop was restructured to check EOF after an empty read, and the analysis and upload tests were rerun.

@@ -23,6 +23,40 @@ final readonly class ImportRunner
 
     public function run(string $path, bool $dryRun): ImportResult
     {
+        [$store, $jobId] = $this->stage($path, $dryRun, basename($path));
+        try {
+            if (!$dryRun) {
+                if ($jobId === null) {
+                    throw new ImportException('Import job could not be created.');
+                }
+                $result = (new ApplyService($this->connection))->apply($jobId);
+                if ($result->status !== ApplyStatus::Applied) {
+                    throw new ImportException('The preview is outdated; run the import again.');
+                }
+            }
+            return new ImportResult($store);
+        } catch (Throwable $exception) {
+            $store->close();
+            throw $exception;
+        }
+    }
+
+    public function preview(string $path, string $filename): int
+    {
+        [$store, $jobId] = $this->stage($path, false, $filename);
+        try {
+            if ($jobId === null) {
+                throw new ImportException('Import job could not be created.');
+            }
+            return $jobId;
+        } finally {
+            $store->close();
+        }
+    }
+
+    /** @return array{RowStagingStore, ?int} */
+    private function stage(string $path, bool $dryRun, string $filename): array
+    {
         if (!is_file($path) || !is_readable($path)) {
             throw new ImportException('CSV file is missing or unreadable.');
         }
@@ -45,7 +79,7 @@ final readonly class ImportRunner
             if ($dryRun) {
                 $store = RowStagingStore::temporary();
             } else {
-                $jobId = (new ImportJobRepository($this->connection))->create(basename($path), $hash);
+                $jobId = (new ImportJobRepository($this->connection))->create($filename, $hash);
                 $store = RowStagingStore::persistent($this->connection, $jobId);
             }
 
@@ -64,13 +98,9 @@ final readonly class ImportRunner
                 $this->connection->rollBack();
             } else {
                 $this->connection->commit();
-                $result = (new ApplyService($this->connection))->apply($jobId);
-                if ($result->status !== ApplyStatus::Applied) {
-                    throw new ImportException('The preview is outdated; run the import again.');
-                }
             }
 
-            return new ImportResult($store);
+            return [$store, $jobId];
         } catch (Throwable $exception) {
             $this->rollback();
             if ($store !== null) {
