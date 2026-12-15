@@ -137,3 +137,9 @@ Codex assisted with designing and implementing sequential conflict choices, pers
 ## Swiss editorial interface
 
 Codex assisted with restyling the existing interface using a Swiss editorial visual direction and responsive layouts. The existing import interactions were retained.
+
+## Restoring the conflict rule
+
+After the developer confirmed the challenge requires every row in a role-conflict group to remain a conflict, Codex assisted with removing interactive selection and protecting older previews that contain saved selections.
+
+The first lint run found an overlong line in the new integration test; it was reformatted before rerunning lint.

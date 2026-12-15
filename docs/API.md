@@ -32,7 +32,7 @@ Preview rows can contain personal data. The default Compose port is bound to the
 
 ## Apply a preview
 
-Before applying through HTTP, resolve any role-conflict groups. `GET /api/imports/{id}/conflicts/next?page=1` returns the next unresolved group and up to 10 candidate rows, or `{"conflict":null}`. Submit `POST /api/imports/{id}/conflicts` with JSON `{"group_line":15,"selected_line":16}` to select one candidate. Groups must be resolved in order and choices are scoped to the job and group. The last choice recalculates the preview against a consistent snapshot; fetch the summary and rows again afterward. Rejected candidates remain in `rejects.csv`. HTTP apply returns 409 while any group is unresolved. The CLI retains the original conflict classification; see DEC-033 for the specification difference.
+All rows in a role-conflict group remain conflicts and are excluded from apply. Previews containing selections made by the former conflict-resolution workflow are marked outdated and must be recreated.
 
 Applying writes to the configured application database. Replace `1` with the preview ID you intend to apply:
 

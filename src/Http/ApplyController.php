@@ -33,7 +33,7 @@ final readonly class ApplyController
             return JsonResponse::create(['error' => 'Invalid import ID.'], 400);
         }
         try {
-            $result = (new ApplyService(($this->connectionFactory)()))->apply($jobId, true);
+            $result = (new ApplyService(($this->connectionFactory)()))->apply($jobId);
             if ($result->status === ApplyStatus::Outdated) {
                 return JsonResponse::create([
                     'id' => $jobId,

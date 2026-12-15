@@ -132,8 +132,10 @@ Invalid and conflicting rows are excluded while eligible rows can be applied tog
 
 ## DEC-033: Interactive resolution of role conflicts
 
-**Status:** Accepted by the developer; confirm the departure from the challenge specification with the challenge owner.
+**Status:** Superseded: the developer confirmed that the challenge requires every row in the group to be a conflict.
 
 The original classification treats every valid row in a conflicting email and course group as a conflict (DEC-024). That remains the initial preview and CLI behaviour. In the web workflow, the developer chose to resolve each group separately, in order of its earliest data-record number. The user selects exactly one valid row; every other row in the group remains rejected, including any duplicates. The selected row is still subject to the normal database timestamp and change checks and can be skipped as stale.
 
 This interactive choice permits one row that the original brief says must be marked as a conflict. It is an explicit product decision pending clarification from the challenge owner, not a claim that the brief requires this behaviour. Choices are saved with the preview. Once all groups have choices, the whole database diff is recalculated against one consistent snapshot, without applying domain changes. HTTP apply requires all choices and still checks the preview revision. The CLI continues to exclude all role-conflicting rows without prompting. Preview retention under DEC-031 also applies to these saved choices.
+
+The interactive selection workflow has since been removed. Both web and CLI retain all role-conflicting rows as conflicts. Unapplied previews with saved selections are marked outdated on apply and require a fresh preview; existing applied changes are not reversed. The legacy selection table is retained so older previews can be detected without deleting data.

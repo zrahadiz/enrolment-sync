@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { createPreview, getNextConflict, getSummary, resolveConflict } from './api';
-import type { ConflictGroup, ImportSummary } from './api';
+import { createPreview, getSummary } from './api';
+import type { ImportSummary } from './api';
 import { ApplyPanel } from './components/ApplyPanel';
-import { ConflictDialog } from './components/ConflictDialog';
 import { FileIcon, Icon } from './components/Icons';
 import { PreviewResults } from './components/PreviewResults';
 import { UploadPanel } from './components/UploadPanel';
@@ -15,52 +14,12 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [summary, setSummary] = useState<ImportSummary | null>(null);
-  const [resolving, setResolving] = useState(false);
-  const [conflict, setConflict] = useState<ConflictGroup | null>(null);
-  const [conflictLoading, setConflictLoading] = useState(false);
-  const [conflictError, setConflictError] = useState('');
   const {
     confirming, applying, applyError, outdated, applyResult,
     requestApply, cancelApply, resetApply, onApply,
   } = useApplyPreview(summary?.id ?? null);
-  const acceptedRows = usePreviewRows(resolving ? null : summary, 'accepted');
-  const rejectedRows = usePreviewRows(resolving ? null : summary, 'rejected');
-
-  async function loadConflict(id: number, page = 1) {
-    setConflictLoading(true);
-    setConflictError('');
-    try {
-      const result = await getNextConflict(id, page);
-      if (result.conflict) {
-        setConflict(result.conflict);
-      } else {
-        const refreshed = await getSummary(id);
-        acceptedRows.prepareForPreview();
-        rejectedRows.prepareForPreview();
-        setSummary(refreshed);
-        setConflict(null);
-        setResolving(false);
-      }
-    } catch (error: unknown) {
-      setConflictError(error instanceof Error ? error.message : 'Could not load conflicts.');
-    } finally {
-      setConflictLoading(false);
-    }
-  }
-
-  async function chooseConflict(line: number) {
-    if (!summary || !conflict || conflictLoading) return;
-    setConflictLoading(true);
-    setConflictError('');
-    try {
-      await resolveConflict(summary.id, conflict.group_line, line);
-      setConflict(null);
-      await loadConflict(summary.id);
-    } catch (error: unknown) {
-      setConflictError(error instanceof Error ? error.message : 'Could not save the choice.');
-      setConflictLoading(false);
-    }
-  }
+  const acceptedRows = usePreviewRows(summary, 'accepted');
+  const rejectedRows = usePreviewRows(summary, 'rejected');
 
   function chooseFile(next: File | null) {
     setUploadError('');
@@ -82,10 +41,6 @@ function App() {
       acceptedRows.prepareForPreview();
       rejectedRows.prepareForPreview();
       setSummary(next);
-      if (next.counts.conflict > 0) {
-        setResolving(true);
-        void loadConflict(id);
-      }
       resetApply();
     } catch (error: unknown) {
       setUploadError(error instanceof Error ? error.message : 'Could not create the preview.');
@@ -101,9 +56,6 @@ function App() {
 
   function reset() {
     setSummary(null);
-    setResolving(false);
-    setConflict(null);
-    setConflictError('');
     acceptedRows.clearRows();
     rejectedRows.clearRows();
     setFile(null);
@@ -146,11 +98,6 @@ function App() {
             file={file} uploading={uploading} uploadError={uploadError}
             onChooseFile={chooseFile} onPreview={onPreview}
           />
-        ) : resolving ? (
-          <ConflictDialog key={conflict?.group_line ?? 'loading'} group={conflict} loading={conflictLoading}
-            error={conflictError} onSelect={(line) => void chooseConflict(line)}
-            onPage={(page) => void loadConflict(summary.id, page)} onRetry={() => void loadConflict(summary.id)}
-            onCancel={reset} />
         ) : (
           <section className="preview-section" aria-labelledby="preview-title">
             <div className="preview-heading">

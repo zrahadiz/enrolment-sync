@@ -40,7 +40,7 @@ export function ApplyPanel({
       ) : outdated ? (
         <div role="alert">
           <h3>This preview is outdated</h3>
-          <p>Another import changed the data. No changes from this preview were applied. Create a fresh preview before applying.</p>
+          <p>The data or preview rules have changed. No changes from this preview were applied. Create a fresh preview before applying.</p>
         </div>
       ) : (
         <div>

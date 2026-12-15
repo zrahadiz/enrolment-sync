@@ -38,43 +38,31 @@ function response(value: unknown, status = 200): Response {
 describe('import preview', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('resolves conflicts one at a time before showing review', async () => {
-    let group = 0;
-    const choices = [
-      { group_line: 1, email: 'first@example.com', course_code: 'ENG120' },
-      { group_line: 3, email: 'second@example.com', course_code: 'MNG150' },
-    ];
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  it('shows conflicting rows in the review without requesting a choice', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost');
       if (url.pathname.endsWith('/preview')) return response({ id: 42 }, 201);
-      if (url.pathname.endsWith('/conflicts/next')) {
-        const item = choices[group];
-        return response({ conflict: item ? { ...item, total: 2, page: 1, limit: 10,
-          rows: [{ ...row, line: item.group_line }, { ...row, line: item.group_line + 1, role: 'teacher' }] } : null });
+      if (url.pathname.endsWith('/rows')) {
+        const rejected = url.searchParams.get('group') === 'rejected';
+        return response({ id: 42, page: 1, limit: 10, total: rejected ? 2 : 0,
+          rows: rejected ? [
+            { ...row, line: 1, action: 'conflict', reason: 'role_conflict_in_file' },
+            { ...row, line: 2, role: 'teacher', action: 'conflict', reason: 'role_conflict_in_file' },
+          ] : [] });
       }
-      if (url.pathname.endsWith('/conflicts')) {
-        const body = JSON.parse(String(init?.body)) as { group_line: number; selected_line: number };
-        expect(body).toEqual({ group_line: choices[group].group_line, selected_line: choices[group].group_line + 1 });
-        group++;
-        return response({ remaining: group < choices.length });
-      }
-      if (url.pathname.endsWith('/rows')) return response({ id: 42, page: 1, limit: 10, total: 0, rows: [] });
-      return response({ ...summary, counts: { ...summary.counts, conflict: group === 0 ? 4 : 2 } });
-    }));
+      return response({ ...summary, counts: { ...summary.counts, conflict: 2 } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     render(<App />);
     await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Preview import' }));
-    expect(await screen.findByText(/ENG120/)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /review your import/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use selected record' })).toBeDisabled();
-    await user.click(screen.getByRole('radio', { name: /Record 2: teacher/i }));
-    await user.click(screen.getByRole('button', { name: 'Use selected record' }));
-    expect(await screen.findByText(/MNG150/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use selected record' })).toBeDisabled();
-    await user.click(screen.getByRole('radio', { name: /Record 4: teacher/i }));
-    await user.click(screen.getByRole('button', { name: 'Use selected record' }));
     expect(await screen.findByRole('heading', { name: /review your import/i })).toBeInTheDocument();
+    const rejected = await screen.findByRole('table', { name: 'Rejected records' });
+    expect(within(rejected).getAllByText('Conflicts')).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeEnabled();
+    expect(fetchMock.mock.calls.every(([input]) => !String(input).includes('/conflicts'))).toBe(true);
   });
 
   it('accepts a dropped file and sends it for preview', async () => {
