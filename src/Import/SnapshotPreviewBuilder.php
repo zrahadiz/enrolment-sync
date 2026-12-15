@@ -28,8 +28,10 @@ final readonly class SnapshotPreviewBuilder
 
         $statement = $this->connection->prepare(
             'INSERT INTO import_snapshot_removals
-                (import_job_id, enrolment_id, email, first_name, last_name, course_code, role, status)
-             SELECT ?, e.id, p.email, p.first_name, p.last_name, c.course_code, e.role, e.status
+                (import_job_id, enrolment_id, email, first_name, last_name, course_code, role, status,
+                 starts_at, ends_at, source_updated_at, person_source_updated_at)
+             SELECT ?, e.id, p.email, p.first_name, p.last_name, c.course_code, e.role, e.status,
+                e.starts_at, e.ends_at, e.source_updated_at, p.source_updated_at
              FROM enrolments e JOIN people p ON p.id = e.person_id JOIN courses c ON c.id = e.course_id
              WHERE NOT EXISTS (
                 SELECT 1 FROM import_rows r

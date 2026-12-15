@@ -11,7 +11,8 @@ use Throwable;
 
 final readonly class ImportResult
 {
-    public function __construct(private RowStagingStore $store)
+    /** @param ?array{status: string, total: int} $snapshotPreview */
+    public function __construct(private RowStagingStore $store, public ?array $snapshotPreview = null)
     {
     }
 

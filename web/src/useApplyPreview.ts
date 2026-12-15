@@ -25,12 +25,12 @@ export function useApplyPreview(previewId: number | null) {
     setApplyResult(null);
   }
 
-  async function onApply() {
+  async function onApply(confirmEmptySnapshot = false) {
     if (previewId === null || applying || outdated || applyResult) return;
     setApplying(true);
     setApplyError('');
     try {
-      const result = await applyPreview(previewId);
+      const result = await applyPreview(previewId, confirmEmptySnapshot);
       setApplyResult(result);
       setConfirming(false);
     } catch (error: unknown) {

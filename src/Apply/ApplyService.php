@@ -15,7 +15,7 @@ final readonly class ApplyService
     {
     }
 
-    public function apply(int $jobId): ApplyResult
+    public function apply(int $jobId, bool $confirmEmptySnapshot = false): ApplyResult
     {
         if ($jobId < 1 || $this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
             throw new InvalidArgumentException('Apply requires PostgreSQL and a positive import job ID.');
@@ -60,16 +60,28 @@ final readonly class ApplyService
             $hasLegacySelections = (bool) $statement->fetchColumn();
 
             $writer = new ApplyWriter($this->connection);
-            if ($hasLegacySelections || (int) $job['base_revision'] !== $revision || !$writer->matchesPreview($jobId)) {
+            $removals = new SnapshotRemovalWriter($this->connection);
+            $disposition = $removals->disposition($jobId);
+            if (
+                $hasLegacySelections || $disposition === null || (int) $job['base_revision'] !== $revision
+                || !$writer->matchesPreview($jobId)
+                || ($disposition !== 'withheld' && !$removals->matchesPreview($jobId))
+            ) {
                 $statement = $this->connection->prepare("UPDATE import_jobs SET status = 'outdated' WHERE id = ?");
                 $statement->execute([$jobId]);
                 $this->connection->commit();
                 return new ApplyResult(ApplyStatus::Outdated, $revision, false);
             }
 
+            if ($disposition === 'empty' && !$confirmEmptySnapshot) {
+                throw new ImportNotApplicableException('Confirm the empty snapshot before applying.');
+            }
+
             $statement = $this->connection->prepare("UPDATE import_jobs SET status = 'applying' WHERE id = ?");
             $statement->execute([$jobId]);
             $changed = $writer->write($jobId);
+            $removed = $disposition === 'withheld' ? 0 : $removals->remove($jobId);
+            $changed = $changed || $removed > 0;
             if ($changed) {
                 $statement = $this->connection->query(
                     'UPDATE sync_state SET revision = revision + 1, updated_at = NOW() WHERE id = 1 RETURNING revision'
@@ -84,7 +96,7 @@ final readonly class ApplyService
             );
             $statement->execute([$jobId]);
             $this->connection->commit();
-            return new ApplyResult(ApplyStatus::Applied, $revision, $changed);
+            return new ApplyResult(ApplyStatus::Applied, $revision, $changed, $removed);
         } catch (Throwable $exception) {
             $this->rollback();
             throw $exception;

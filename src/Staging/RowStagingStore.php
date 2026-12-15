@@ -319,6 +319,18 @@ final class RowStagingStore
         $statement->closeCursor();
     }
 
+    public function containsIdentity(string $email, string $courseCode): bool
+    {
+        if (!$this->diffed) {
+            throw new RuntimeException('Snapshot lookup requires a completed database diff.');
+        }
+        $statement = $this->connection()->prepare(
+            'SELECT 1 FROM import_rows WHERE import_job_id = ? AND email = ? AND course_code = ? LIMIT 1'
+        );
+        $statement->execute([$this->jobId, $email, $courseCode]);
+        return $statement->fetchColumn() !== false;
+    }
+
     public function close(): void
     {
         $this->pending = [];

@@ -21,20 +21,20 @@ final readonly class ImportRunner
     {
     }
 
-    public function run(string $path, bool $dryRun): ImportResult
+    public function run(string $path, bool $dryRun, bool $confirmEmptySnapshot = false): ImportResult
     {
-        [$store, $jobId] = $this->stage($path, $dryRun, basename($path));
+        [$store, $jobId, $snapshotPreview] = $this->stage($path, $dryRun, basename($path));
         try {
             if (!$dryRun) {
                 if ($jobId === null) {
                     throw new ImportException('Import job could not be created.');
                 }
-                $result = (new ApplyService($this->connection))->apply($jobId);
+                $result = (new ApplyService($this->connection))->apply($jobId, $confirmEmptySnapshot);
                 if ($result->status !== ApplyStatus::Applied) {
                     throw new ImportException('The preview is outdated; run the import again.');
                 }
             }
-            return new ImportResult($store);
+            return new ImportResult($store, $snapshotPreview);
         } catch (Throwable $exception) {
             $store->close();
             throw $exception;
@@ -54,7 +54,7 @@ final readonly class ImportRunner
         }
     }
 
-    /** @return array{RowStagingStore, ?int} */
+    /** @return array{RowStagingStore, ?int, ?array{status: string, total: int}} */
     private function stage(string $path, bool $dryRun, string $filename): array
     {
         if (!is_file($path) || !is_readable($path)) {
@@ -93,9 +93,13 @@ final readonly class ImportRunner
             }
 
             $store->classifyFileRows();
-            (new DatabaseDiffService())->classify($store, new EnrolmentSnapshotReader($this->connection));
+            $snapshot = new EnrolmentSnapshotReader($this->connection);
+            (new DatabaseDiffService())->classify($store, $snapshot);
+            $snapshotPreview = null;
             if ($jobId !== null) {
                 (new SnapshotPreviewBuilder($this->connection))->build($jobId, $store);
+            } else {
+                $snapshotPreview = (new DryRunSnapshotPreview($this->connection))->summarize($store, $snapshot);
             }
             if ($dryRun) {
                 $this->connection->rollBack();
@@ -103,7 +107,7 @@ final readonly class ImportRunner
                 $this->connection->commit();
             }
 
-            return [$store, $jobId];
+            return [$store, $jobId, $snapshotPreview];
         } catch (Throwable $exception) {
             $this->rollback();
             if ($store !== null) {

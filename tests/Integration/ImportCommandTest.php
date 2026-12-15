@@ -97,6 +97,71 @@ final class ImportCommandTest extends TestCase
         self::assertSame($before, $this->contentHashes());
     }
 
+    public function testDryRunReportsUnmatchedCountWithoutChangingJsonOrDatabase(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'cli_snapshot_');
+        self::assertNotFalse($path);
+        try {
+            $header = "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n";
+            $first = "first@example.test,First,Person,A,student,2026-01-01T12:00:00,"
+                . "2026-12-01T12:00:00,active,2026-01-01T12:00:00\n";
+            $second = "second@example.test,Second,Person,B,student,2026-01-01T12:00:00,"
+                . "2026-12-01T12:00:00,active,2026-01-01T12:00:00\n";
+            file_put_contents($path, $header . $first . $second);
+            [$exit, , $stderr] = $this->runCli(['import', '--file', $path, '--format=json']);
+            self::assertSame(0, $exit, $stderr);
+            $before = $this->contentHashes();
+            file_put_contents($path, $header . $first);
+            [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--dry-run', '--format=json']);
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame(['rows'], array_keys(json_decode($stdout, true, 512, JSON_THROW_ON_ERROR)));
+            self::assertStringContainsString('Unmatched enrolments: 1', $stderr);
+            self::assertStringContainsString('will be removed', $stderr);
+            self::assertSame($before, $this->contentHashes());
+            [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--format=json']);
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame(['rows'], array_keys(json_decode($stdout, true, 512, JSON_THROW_ON_ERROR)));
+            self::assertSame(1, $this->state()['enrolments']);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testDryRunCountsManyExistingUnmatchedEnrolments(): void
+    {
+        $this->connection->exec(
+            "INSERT INTO people (email, first_name, last_name, source_updated_at)
+             SELECT 'person' || n || '@example.test', 'Synthetic', 'Person', '2026-01-01T00:00:00Z'
+             FROM generate_series(1, 1000) AS n"
+        );
+        $this->connection->exec("INSERT INTO courses (course_code) VALUES ('OLD')");
+        $this->connection->exec(
+            "INSERT INTO enrolments (person_id, course_id, role, status, starts_at, ends_at, source_updated_at)
+             SELECT p.id, c.id, 'student', 'active', '2026-02-01T00:00:00Z',
+                '2026-11-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM people p CROSS JOIN courses c"
+        );
+        $path = tempnam(sys_get_temp_dir(), 'cli_many_');
+        self::assertNotFalse($path);
+        try {
+            file_put_contents($path, "email,first_name,last_name,course_code,role,starts_at,ends_at,status,"
+                . "source_updated_at\nnew@example.test,New,Person,NEW,student,2026-01-01T12:00:00,"
+                . "2026-12-01T12:00:00,active,2026-01-01T12:00:00\n");
+            $before = $this->contentHashes();
+            [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--dry-run', '--format=json']);
+            self::assertSame(0, $exit, $stderr);
+            self::assertStringContainsString('Unmatched enrolments: 1000', $stderr);
+            self::assertSame(['rows' => [['line' => 1, 'action' => 'create', 'reason' => 'ok']]], json_decode(
+                $stdout,
+                true,
+                512,
+                JSON_THROW_ON_ERROR,
+            ));
+            self::assertSame($before, $this->contentHashes());
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testInvalidArgumentsAndMissingFileUseStderr(): void
     {
         $sample = dirname(__DIR__, 2) . '/sample/enrolments_sample.csv';
@@ -144,7 +209,7 @@ final class ImportCommandTest extends TestCase
         }
     }
 
-    public function testEmptyAndHeaderOnlyFilesPreserveExistingEnrolments(): void
+    public function testEmptyFileFailsAndHeaderOnlyApplyRequiresConfirmation(): void
     {
         $sample = dirname(__DIR__, 2) . '/sample/enrolments_sample.csv';
         [$exit, , $stderr] = $this->runCli(['import', '--file', $sample, '--format=json']);
@@ -168,14 +233,23 @@ final class ImportCommandTest extends TestCase
             self::assertSame($before, $this->state());
 
             [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--format=json']);
-            self::assertSame(0, $exit, $stderr);
-            self::assertSame(['rows' => []], json_decode($stdout, true, 512, JSON_THROW_ON_ERROR));
+            self::assertSame(1, $exit);
+            self::assertSame('', $stdout);
+            self::assertStringContainsString('empty snapshot', $stderr);
             $after = $this->state();
             self::assertSame($before['people'], $after['people']);
             self::assertSame($before['courses'], $after['courses']);
             self::assertSame($before['enrolments'], $after['enrolments']);
             self::assertSame($before['revision'], $after['revision']);
             self::assertSame($before['import_jobs'] + 1, $after['import_jobs']);
+
+            [$exit, $stdout, $stderr] = $this->runCli([
+                'import', '--file', $path, '--format=json', '--allow-empty-snapshot',
+            ]);
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame(['rows' => []], json_decode($stdout, true, 512, JSON_THROW_ON_ERROR));
+            self::assertSame(0, $this->state()['enrolments']);
+            self::assertSame($before['revision'] + 1, $this->state()['revision']);
         } finally {
             unlink($path);
         }

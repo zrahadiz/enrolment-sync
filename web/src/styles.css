@@ -92,6 +92,8 @@ h2 { color: #1c4336; font-size: 31px; line-height: 1.2; margin-bottom: 8px; }
 .secondary-button:hover:not(:disabled) { background: #f3f8ef; }
 .confirmation { margin-top: 18px; padding: 16px; border-radius: 8px; background: #f3f8ef; }
 .confirmation p { color: #284f3b; font-weight: 700; }
+.empty-confirmation { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; color: #292929; font-size: 12px; line-height: 1.5; }
+.empty-confirmation input { margin-top: 2px; }
 .text-button { background: transparent; border: 0; color: #397456; font-weight: 700; font-size: 11px; padding: 8px 0; }
 .text-button:hover { text-decoration: underline; }
 .file-strip { display: flex; align-items: center; gap: 12px; background: #edf4e8; border: 1px solid #dfeada; padding: 15px 18px; border-radius: 10px; margin-bottom: 19px; }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console;
 
 use App\Csv\CsvReadException;
+use App\Apply\ImportNotApplicableException;
 use App\Database\ConnectionFactory;
 use App\Database\DatabaseConfig;
 use App\Import\ImportException;
@@ -33,6 +34,7 @@ final class ImportCommand extends Command
         $this->addOption('file', null, InputOption::VALUE_REQUIRED, 'CSV file to import.');
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Preview without changing the database.');
         $this->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output format: json or text.', 'text');
+        $this->addOption('allow-empty-snapshot', null, InputOption::VALUE_NONE, 'Allow applying a header-only file.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -58,9 +60,25 @@ final class ImportCommand extends Command
                 ? (new ConnectionFactory(DatabaseConfig::fromEnvironment()))->create()
                 : ($this->connectionFactory)();
             $dryRun = (bool) $input->getOption('dry-run');
-            $result = (new ImportRunner($connection))->run($path, $dryRun);
+            $result = (new ImportRunner($connection))->run(
+                $path,
+                $dryRun,
+                (bool) $input->getOption('allow-empty-snapshot'),
+            );
             $applied = !$dryRun;
             try {
+                if ($dryRun && $result->snapshotPreview !== null && $result->snapshotPreview['total'] > 0) {
+                    $preview = $result->snapshotPreview;
+                    $message = match ($preview['status']) {
+                        'withheld' => 'Removals are withheld because records are rejected or stale.',
+                        'empty' => 'An empty snapshot requires --allow-empty-snapshot to apply.',
+                        default => 'These enrolments will be removed if this snapshot is applied.',
+                    };
+                    $errorOutput->writeln(
+                        'Unmatched enrolments: ' . $preview['total'] . '. ' . $message,
+                        OutputInterface::OUTPUT_RAW,
+                    );
+                }
                 if ($format === 'json') {
                     $output->write('{"rows":[', false, OutputInterface::OUTPUT_RAW);
                 }
@@ -87,7 +105,7 @@ final class ImportCommand extends Command
                 $result->close();
             }
             return Command::SUCCESS;
-        } catch (ImportException | CsvReadException $exception) {
+        } catch (ImportException | CsvReadException | ImportNotApplicableException $exception) {
             $errorOutput->writeln($exception->getMessage(), OutputInterface::OUTPUT_RAW);
         } catch (Throwable) {
             $message = $applied

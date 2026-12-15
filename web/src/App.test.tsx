@@ -45,7 +45,6 @@ describe('import preview', () => {
       rows: [{ enrolment_id: 1, email: 'example@example.test', first_name: 'Example', last_name: 'Person',
         course_code: 'COURSE-1', role: 'student', status: 'active' }] })));
     render(<RemovalPreview summary={{ ...summary, snapshot_preview: { status: 'withheld', total: 1 } }} />);
-    expect(screen.getByText(/applying this preview will not remove them yet/i)).toBeInTheDocument();
     expect(screen.getByText(/removals are withheld/i)).toBeInTheDocument();
     expect(await screen.findByText('example@example.test')).toBeInTheDocument();
   });
@@ -281,6 +280,56 @@ describe('import preview', () => {
     await user.selectOptions(within(screen.getByRole('region', { name: 'Rejected records' })).getByLabelText('Show'), 'skip');
     expect(screen.getByRole('heading', { name: 'Import complete' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Apply import' })).not.toBeInTheDocument();
+  });
+
+  it('requires a separate acknowledgement before applying a header-only snapshot', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.pathname.endsWith('/apply')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ confirm_empty_snapshot: true });
+        return response({ status: 'applied', revision: 1, domain_changed: true, already_applied: false, removed: 2 });
+      }
+      if (url.pathname.endsWith('/removals')) return response({ status: 'empty', page: 1, limit: 10, total: 2, rows: [] });
+      if (url.pathname.endsWith('/rows')) return response({ id: 42, page: 1, limit: 10, total: 0, rows: [] });
+      return response({ ...summary, total: 0, snapshot_preview: { status: 'empty', total: 2 } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'empty.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    expect(screen.getByRole('button', { name: 'Confirm apply' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /remove all 2 existing enrolments/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByText(/2 enrolments removed/i)).toBeInTheDocument();
+  });
+
+  it('requires a new empty-file acknowledgement after replacing an outdated preview', async () => {
+    let previewId = 41;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname.endsWith('/preview')) return response({ id: ++previewId }, 201);
+      if (url.pathname.endsWith('/apply')) return response({ status: 'outdated', error: 'Preview is outdated.' }, 409);
+      if (url.pathname.endsWith('/removals')) return response({ status: 'empty', page: 1, limit: 10, total: 2, rows: [] });
+      if (url.pathname.endsWith('/rows')) return response({ id: previewId, page: 1, limit: 10, total: 0, rows: [] });
+      return response({ ...summary, id: previewId, total: 0, snapshot_preview: { status: 'empty', total: 2 } });
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'empty.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.click(screen.getByRole('checkbox', { name: /remove all 2 existing enrolments/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    await user.click(await screen.findByRole('button', { name: 'Create fresh preview' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Download rejects.csv' })).toHaveAttribute('href', '/api/imports/43/rejects.csv'));
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    expect(screen.getByRole('button', { name: 'Confirm apply' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /remove all 2 existing enrolments/i })).not.toBeChecked();
   });
 
   it('recovers from an outdated preview by making a fresh preview', async () => {

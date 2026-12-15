@@ -31,13 +31,13 @@ Schema initialization is repeatable for the current schema; it is not a database
 2. Review accepted and rejected records in their separate tables, with independent filters and pagination. Every row in a group with conflicting roles is rejected. **Download rejects.csv** exports skipped and conflicted rows in the input column order with one additional reason column.
 3. Select **Apply import**, then **Confirm apply**. Eligible changes are applied together; skipped and conflicting rows are excluded. If another import makes the preview outdated, create a fresh preview before applying.
 
-The preview also lists existing enrolments with no matching validated record and identifies when removals would be withheld because rows are invalid, conflicting or stale. An invalid row might correspond to one of the unmatched enrolments. A header-only file is identified separately. **This list is informational: apply does not remove these enrolments yet.** Snapshot synchronization and its empty-file confirmation are still under development.
+The preview lists existing enrolments with no matching validated record. Applying a clean complete snapshot removes those enrolments together with the other eligible changes. Removals are withheld when any row is invalid, conflicting or stale; an invalid row might correspond to an unmatched enrolment. A header-only file represents an empty snapshot and requires an additional acknowledgement before it can remove all enrolments.
 
 Applying a preview changes the configured application database. The sample file at `sample/enrolments_sample.csv` is useful for trying the flow. On an empty database it produces 32 creates, two skips and two conflicts. The web and CLI exclude both conflicting rows.
 
 Previews with selections from the former conflict-resolution workflow must be recreated before apply. The legacy selections table remains in place to detect them; already-applied imports are not reversed.
 
-After updating an existing installation, run `docker compose exec -T api php bin/sync create-schema` to add the snapshot preview tables. Existing previews without this information require a fresh preview to see the list.
+After updating an existing installation, run `docker compose exec -T api php bin/sync create-schema` to add the snapshot preview tables and verification columns. Existing previews without snapshot metadata require a fresh preview to see the list.
 
 ## CSV format and behaviour
 
@@ -45,9 +45,9 @@ Required headers are `email`, `first_name`, `last_name`, `course_code`, `role`, 
 
 Email and names are normalized. Records are classified as create, update, unchanged, skip or conflict. Older source data does not overwrite newer stored data. Repeating an applied import does not make further domain changes. Input records have a default maximum size of 1 MiB; HTTP uploads have a maximum size of 100 MiB.
 
-**Current limitation:** enrolments absent from a file are retained. This is provisional: the file's scope and the treatment of absent records need clarification before the brief's source-of-truth requirement can be considered resolved. See [DECISIONS.md](DECISIONS.md) for this and other tradeoffs.
+Each file is treated as a complete enrolment snapshot. The CSV has no snapshot-level timestamp, so an old file may omit a newer enrolment without producing a detectable stale row. Confirm that the file is current and complete before applying it. Rows with older source timestamps never overwrite newer stored values; any detected stale row withholds all removals. See [DECISIONS.md](DECISIONS.md) for the tradeoffs.
 
-An empty file is rejected. A valid header-only file has zero results and does not change enrolments; this follows the provisional absent-enrolment policy. Preview jobs and staged rows remain in the database, and no automatic retention cleanup is currently provided. Temporary files are normally removed, but abrupt termination can leave orphaned files; see DEC-031 before operating on real data.
+An empty file without a header is rejected. A valid header-only file has zero row results and requires explicit confirmation to remove the existing enrolments. Preview jobs and staged rows remain in the database, and no automatic retention cleanup is currently provided. Temporary files are normally removed, but abrupt termination can leave orphaned files; see DEC-031 before operating on real data.
 
 ## CLI
 
@@ -59,6 +59,8 @@ docker compose exec -T api php bin/sync import --file /app/sample/enrolments_sam
 ```
 
 Remove `--dry-run` to apply the eligible records to the configured application database. JSON results are written to standard output; diagnostics go to standard error.
+
+When a dry run finds unmatched enrolments, their count and whether removals are allowed are written to standard error; use the web preview to inspect the individual enrolments. To apply a header-only snapshot, explicitly add `--allow-empty-snapshot`. Older previews without snapshot metadata, or with incomplete details for candidates that would be removed, are marked outdated and must be recreated.
 
 The local HTTP endpoints are documented in [docs/API.md](docs/API.md).
 

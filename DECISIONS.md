@@ -72,11 +72,11 @@ Validation happens before file-wide checks; invalid rows do not participate. Whe
 
 ## DEC-025: Enrolments absent from a file
 
-**Status:** Provisional
+**Status:** Accepted working policy; snapshot age remains unverified.
 
-Retain existing enrolments that are absent from the imported file while the file's scope and missing-record behaviour are clarified. This does not establish compliance with the brief's statement that the file is the source of truth. Ask the challenge owner how to scope a snapshot, handle invalid rows, and represent absent-record changes in the preview before treating this requirement as resolved.
+Treat each file as a complete snapshot of enrolments. A preview captures unmatched existing enrolments; an eligible apply deletes them in the same transaction as creates and updates. Withhold all removals if any row is invalid, conflicting or stale, while applying other eligible rows. Rows classified as duplicate_in_file alone do not prevent removals. A header-only snapshot requires explicit additional confirmation. People and courses without enrolments are retained.
 
-The developer has since approved a complete-snapshot direction: propose removal of absent enrolments, withhold removals when the file has invalid, conflicting or stale rows, and handle a header-only snapshot with additional confirmation. Rows classified as duplicate_in_file alone do not prevent removals. Web previews now save and display informational removal candidates, but apply still retains absent enrolments. CLI dry runs do not yet display removal candidates. Transactional deletion and empty-file confirmation remain to be implemented. A row-level timestamp cannot establish the age of an omission, so an old snapshot may remain undetectable.
+This is a conservative exception to exact snapshot matching for problematic files. A row-level timestamp cannot establish the age of an omission, so an old snapshot with no detectable stale row may still remove a newer enrolment. The user must ensure the file is a current, complete snapshot. Revision checks detect application changes after preview; all writers must follow the revision protocol. CLI JSON remains limited to CSV row results; dry-run removal counts are reported separately on standard error when nonzero.
 
 ## DEC-026: Database diff timestamps and shared names
 
@@ -110,9 +110,9 @@ Invalid UTF-8 or NUL-containing values and headers are base64-encoded. Formula-l
 
 ## DEC-030: Empty and header-only files
 
-**Status:** Provisional working policy
+**Status:** Accepted working policy
 
-An empty file is invalid because it has no header. A file containing a valid header and no data records is accepted with zero row results. A dry run does not write to PostgreSQL; applying it records an import job but does not change enrolments or the domain revision. This follows the current provisional policy of retaining absent enrolments (DEC-025); the outcome must be revisited if an empty snapshot is supposed to remove or suspend existing enrolments.
+An empty file is invalid because it has no header. A valid header-only file represents an empty snapshot and has zero row results. A dry run does not write to PostgreSQL. Applying it requires explicit confirmation and removes the previewed enrolments; the revision advances if removals occur. See DEC-025 for the snapshot freshness limitation.
 
 ## DEC-031: Preview and temporary-file retention
 
@@ -130,7 +130,7 @@ Normalized email identifies a person. A normalized email and course code identif
 
 Email is trimmed and lowercased. Course codes are trimmed and retain case. Names use Unicode NFC, collapse whitespace and retain case. Extra CSV columns are accepted and preserved for reject export but do not update domain fields.
 
-Invalid and conflicting rows are excluded while eligible rows can be applied together. A database failure rolls back domain writes in the apply transaction. This partial-import policy does not resolve how invalid rows should affect a full-snapshot interpretation of the file.
+Invalid and conflicting rows are excluded while eligible rows can be applied together. A database failure rolls back domain writes in the apply transaction. Invalid or conflicting rows withhold all snapshot removals, as described in DEC-025.
 
 ## DEC-033: Interactive resolution of role conflicts
 

@@ -122,6 +122,7 @@ function App() {
               <span className="preview-tag"><span /> {applyResult ? 'Applied' : outdated ? 'Outdated' : 'Preview only'}</span>
             </div>
             <ApplyPanel
+              key={`apply-${summary.id}`}
               summary={summary} applyResult={applyResult} outdated={outdated} uploadError={uploadError}
               applyError={applyError} uploading={uploading} confirming={confirming} applying={applying}
               buildPreview={buildPreview} onApply={onApply}
@@ -131,7 +132,7 @@ function App() {
             <PreviewResults
               summary={summary} acceptedRows={acceptedRows} rejectedRows={rejectedRows} applyResult={applyResult}
             />
-            <RemovalPreview key={summary.id} summary={summary} />
+            <RemovalPreview key={`removals-${summary.id}`} summary={summary} applyResult={applyResult} />
           </section>
         )}
         <footer className="footer"><span>ENROLMENT SYNC <span className="footer-dot">•</span> SIS IMPORT WORKSPACE</span><span>Thoughtful changes, clear results.</span></footer>

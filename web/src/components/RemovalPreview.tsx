@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getRemovals } from '../api';
-import type { ImportSummary, RemovalPage } from '../api';
+import type { ApplyResult, ImportSummary, RemovalPage } from '../api';
 
-export function RemovalPreview({ summary }: { summary: ImportSummary }) {
+export function RemovalPreview({ summary, applyResult = null }: { summary: ImportSummary; applyResult?: ApplyResult | null }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<RemovalPage | null>(null);
   const [error, setError] = useState('');
@@ -27,7 +27,7 @@ export function RemovalPreview({ summary }: { summary: ImportSummary }) {
       <div className="results-heading">
         <div>
           <h3 id="removal-preview-title">Enrolments without a valid matching record</h3>
-          <p>These records are for review only. Applying this preview will not remove them yet.</p>
+          {snapshot?.status === 'allowed' && <p>{applyResult ? 'These enrolments were in the removal preview.' : 'These enrolments will be removed when this preview is applied.'}</p>}
           {!snapshot && <p>A removal preview is not available for this import. Create a fresh preview.</p>}
           {snapshot?.status === 'withheld' && <p>Removals are withheld because the file contains rejected or stale rows.</p>}
           {snapshot?.status === 'empty' && <p>This file has no data records; it would affect every existing enrolment.</p>}

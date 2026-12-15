@@ -198,6 +198,12 @@ CREATE TABLE IF NOT EXISTS import_snapshot_removals (
     PRIMARY KEY (import_job_id, enrolment_id)
 );
 
+-- Older stored previews leave these fields NULL and must be recreated before apply.
+ALTER TABLE import_snapshot_removals ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ;
+ALTER TABLE import_snapshot_removals ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ;
+ALTER TABLE import_snapshot_removals ADD COLUMN IF NOT EXISTS source_updated_at TIMESTAMPTZ;
+ALTER TABLE import_snapshot_removals ADD COLUMN IF NOT EXISTS person_source_updated_at TIMESTAMPTZ;
+
 -- ============================================================
 -- Synchronisation control
 -- ============================================================

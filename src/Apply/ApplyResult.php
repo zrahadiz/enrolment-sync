@@ -10,6 +10,7 @@ final readonly class ApplyResult
         public ApplyStatus $status,
         public int $revision,
         public bool $domainChanged,
+        public int $removed = 0,
     ) {
     }
 }

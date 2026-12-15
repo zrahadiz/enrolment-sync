@@ -348,6 +348,38 @@ final class HttpPreviewTest extends TestCase
         self::assertSame(409, $this->apply($job)->getStatusCode());
     }
 
+    public function testEmptySnapshotRequiresBooleanConfirmationOverHttp(): void
+    {
+        self::assertSame(200, $this->apply($this->samplePreview())->getStatusCode());
+        $path = tempnam(sys_get_temp_dir(), 'snapshot_empty_');
+        self::assertNotFalse($path);
+        try {
+            file_put_contents($path, "email,first_name,last_name,course_code,role,starts_at,ends_at,status,"
+                . "source_updated_at\n");
+            $upload = new UploadedFile($path, 'empty.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $preview = $this->app()->handle($request);
+            self::assertSame(201, $preview->getStatusCode());
+            $job = $this->json($preview)['id'];
+            self::assertSame(409, $this->apply($job)->getStatusCode());
+            self::assertSame(32, $this->tableCount('enrolments'));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/' . $job . '/apply')
+                ->withHeader('Content-Type', 'application/json');
+            $request->getBody()->write('{"confirm_empty_snapshot":"true"}');
+            self::assertSame(400, $this->app()->handle($request)->getStatusCode());
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/' . $job . '/apply')
+                ->withHeader('Content-Type', 'application/json');
+            $request->getBody()->write('{"confirm_empty_snapshot":true}');
+            $result = $this->app()->handle($request);
+            self::assertSame(200, $result->getStatusCode());
+            self::assertSame(32, $this->json($result)['removed']);
+            self::assertSame(0, $this->tableCount('enrolments'));
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testRejectDownloadIncludesSkippedAndConflictingRows(): void
     {
         $job = $this->samplePreview();

@@ -30,7 +30,7 @@ The summary includes status, base revision, timestamps, total rows and action co
 
 Preview rows can contain personal data. The default Compose port is bound to the local host; do not expose this unauthenticated API publicly.
 
-`GET /api/imports/{id}/removals?page=1&limit=10` lists existing enrolments with no matching validated record, captured when the preview was created. An invalid input row might correspond to an unmatched enrolment. Pages contain at most 10 rows. The status is `allowed`, `withheld`, `empty`, or `unavailable` for an older preview. The summary includes `snapshot_preview` with the status and total, or null for older previews. These candidates are informational at this milestone: apply does not remove them. CLI dry runs do not yet show this list.
+`GET /api/imports/{id}/removals?page=1&limit=10` lists existing enrolments with no matching validated record, captured when the preview was created. An invalid input row might correspond to an unmatched enrolment. Pages contain at most 10 rows. The status is `allowed`, `withheld`, `empty`, or `unavailable` for an older preview. The summary includes `snapshot_preview` with the status and total, or null for older previews. Apply removes the saved candidates only when removals are allowed or an empty snapshot is explicitly confirmed.
 
 ## Apply a preview
 
@@ -42,7 +42,7 @@ Applying writes to the configured application database. Replace `1` with the pre
 Invoke-RestMethod -Method Post -ContentType 'application/json' -Body '{}' -Uri http://127.0.0.1:8080/api/imports/1/apply
 ```
 
-The endpoint requires the `application/json` content type; a request body is not required. A successful response includes `status`, `revision`, `domain_changed` and `already_applied`. Repeating the request for an applied preview returns success with `already_applied: true` and no new domain changes. An outdated preview returns HTTP 409 and must be recreated. An unknown ID returns 404, a job without an applicable preview returns 409, and a missing or incorrect content type returns 415.
+The endpoint requires the `application/json` content type; a request body is not required for a nonempty snapshot. To apply a header-only snapshot, send `{"confirm_empty_snapshot":true}`; without it the endpoint returns 409. A successful response includes `status`, `revision`, `domain_changed`, `already_applied` and the number `removed` by this request. Repeating the request for an applied preview returns success with `already_applied: true` and no new domain changes. An outdated preview returns HTTP 409 and must be recreated. An unknown ID returns 404, a job without an applicable preview returns 409, and a missing or incorrect content type returns 415.
 
 ## Download rejects
 

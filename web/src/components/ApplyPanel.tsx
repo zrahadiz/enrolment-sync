@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ApplyResult, ImportSummary } from '../api';
 
 interface ApplyPanelProps {
@@ -10,7 +11,7 @@ interface ApplyPanelProps {
   confirming: boolean;
   applying: boolean;
   buildPreview: () => Promise<void>;
-  onApply: () => Promise<void>;
+  onApply: (confirmEmptySnapshot?: boolean) => Promise<void>;
   onRequestApply: () => void;
   onCancelApply: () => void;
 }
@@ -19,6 +20,8 @@ export function ApplyPanel({
   summary, applyResult, outdated, uploadError, applyError, uploading, confirming, applying,
   buildPreview, onApply, onRequestApply, onCancelApply,
 }: ApplyPanelProps) {
+  const [emptyConfirmed, setEmptyConfirmed] = useState(false);
+  const emptySnapshot = summary.snapshot_preview?.status === 'empty';
   let resultMessage = '';
   if (applyResult) {
     if (applyResult.already_applied) {
@@ -35,7 +38,7 @@ export function ApplyPanel({
       {applyResult ? (
         <div role="status">
           <h3>{applyResult.already_applied ? 'This preview was already applied' : 'Import applied'}</h3>
-          <p>{resultMessage} Skipped and conflicting records were not applied.</p>
+          <p>{resultMessage} {applyResult.removed > 0 && `${applyResult.removed.toLocaleString()} enrolments removed.`} Skipped and conflicting records were not applied.</p>
         </div>
       ) : outdated ? (
         <div role="alert">
@@ -46,6 +49,9 @@ export function ApplyPanel({
         <div>
           <h3>Ready to apply?</h3>
           <p>Eligible records will be applied together. Skipped and conflicting records will not be applied.</p>
+          <p>Check that this file is a current, complete snapshot before applying.</p>
+          {summary.snapshot_preview?.status === 'allowed' && <p>{summary.snapshot_preview.total.toLocaleString()} unmatched enrolments will be removed.</p>}
+          {summary.snapshot_preview?.status === 'withheld' && <p>Unmatched enrolments will be kept because this file has rejected or stale records.</p>}
         </div>
       )}
 
@@ -72,11 +78,15 @@ export function ApplyPanel({
       {confirming && !outdated && !applyResult && (
         <div className="confirmation" role="group" aria-label="Confirm import">
           <p>Apply this preview to the database?</p>
+          {emptySnapshot && <label className="empty-confirmation">
+            <input type="checkbox" checked={emptyConfirmed} onChange={(event) => setEmptyConfirmed(event.target.checked)} />
+            <span>I understand this empty file will remove all {summary.snapshot_preview?.total.toLocaleString()} existing enrolments.</span>
+          </label>}
           <div>
-            <button type="button" className="secondary-button" onClick={onCancelApply} disabled={applying}>
+            <button type="button" className="secondary-button" onClick={() => { setEmptyConfirmed(false); onCancelApply(); }} disabled={applying}>
               Cancel
             </button>
-            <button type="button" className="primary-button" onClick={() => void onApply()} disabled={applying}>
+            <button type="button" className="primary-button" onClick={() => void onApply(emptySnapshot && emptyConfirmed)} disabled={applying || (emptySnapshot && !emptyConfirmed)}>
               {applying ? 'Applying…' : 'Confirm apply'}
             </button>
           </div>

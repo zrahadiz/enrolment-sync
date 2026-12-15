@@ -68,6 +68,7 @@ export interface ApplyResult {
   revision: number;
   domain_changed: boolean;
   already_applied: boolean;
+  removed: number;
 }
 
 export class ApiError extends Error {
@@ -102,9 +103,10 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-export function applyPreview(id: number): Promise<ApplyResult> {
+export function applyPreview(id: number, confirmEmptySnapshot = false): Promise<ApplyResult> {
   return request<ApplyResult>(`/api/imports/${id}/apply`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(confirmEmptySnapshot ? { confirm_empty_snapshot: true } : {}),
   });
 }
 

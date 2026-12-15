@@ -155,3 +155,11 @@ The first lint run flagged the formatting of a multiline loop in the new unit te
 Codex assisted with connecting the safety policy to a persisted, paginated web preview of missing enrolments. Applying removals is not yet implemented. The first lint run flagged an overlong method declaration, which was reformatted before rerunning lint.
 
 A later lint run caught an extra blank line after the builder was simplified; it was removed.
+
+## Snapshot apply
+
+Codex assisted with connecting snapshot removals to transactional apply, adding an explicit empty-file confirmation, and testing the safeguards. The developer approved the complete-snapshot and withheld-removal policies.
+
+The first lint run flagged an overlong CLI call; it was reformatted before rerunning lint.
+
+The first frontend test run found duplicate React keys after adding confirmation reset behavior; distinct keys were assigned to the two preview panels.
