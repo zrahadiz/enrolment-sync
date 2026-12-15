@@ -119,6 +119,38 @@ describe('import preview', () => {
     expect(rowRequests).toBe(2);
   });
 
+  it('cancels an in-flight row request when the filter changes', async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.pathname.endsWith('/rows')) {
+        if (!url.searchParams.has('action')) {
+          const signal = init?.signal;
+          if (!signal) throw new Error('Expected an abort signal.');
+          signals.push(signal);
+          return new Promise<Response>((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          });
+        }
+        return response({
+          id: 42, page: 1, limit: 10, total: 1,
+          rows: [{ ...row, line: 5, action: 'skip', reason: 'invalid_email', email: null }],
+        });
+      }
+      return response(summary);
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    expect(await screen.findByText('Invalid email address')).toBeInTheDocument();
+    expect(signals[0].aborted).toBe(true);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('confirms before applying and keeps the result while filtering', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost');

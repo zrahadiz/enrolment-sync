@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
-import { ApiError, applyPreview, createPreview, getRows, getSummary } from './api';
-import type { ActionFilter, ApplyResult, ImportSummary, PreviewPage } from './api';
+import { ApiError, applyPreview, createPreview, getSummary } from './api';
+import type { ApplyResult, ImportSummary } from './api';
 import { ApplyPanel } from './components/ApplyPanel';
 import { FileIcon, Icon } from './components/Icons';
 import { PreviewResults } from './components/PreviewResults';
 import { UploadPanel } from './components/UploadPanel';
+import { usePreviewRows } from './usePreviewRows';
 
 function App() {
   const [file, setFile] = useState<File | null>(null);
@@ -13,37 +14,16 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [summary, setSummary] = useState<ImportSummary | null>(null);
-  const [filter, setFilter] = useState<ActionFilter>('all');
-  const [page, setPage] = useState(1);
-  const [pageData, setPageData] = useState<PreviewPage | null>(null);
-  const [rowsLoading, setRowsLoading] = useState(false);
-  const [rowsError, setRowsError] = useState('');
-  const [retryKey, setRetryKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState('');
   const [outdated, setOutdated] = useState(false);
   const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!summary) return;
-    const controller = new AbortController();
-    getRows(summary.id, page, filter, controller.signal)
-      .then((result) => {
-        setPageData(result);
-        setRowsError('');
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setPageData(null);
-        setRowsError(error instanceof Error ? error.message : 'Could not load preview rows.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setRowsLoading(false);
-      });
-    return () => controller.abort();
-  }, [summary, page, filter, retryKey]);
+  const {
+    filter, page, pageData, rowsLoading, rowsError,
+    prepareForPreview, clearRows, changeFilter, changePage, retryRows,
+  } = usePreviewRows(summary);
 
   function chooseFile(next: File | null) {
     setUploadError('');
@@ -74,9 +54,7 @@ function App() {
     try {
       const id = await createPreview(file);
       const next = await getSummary(id);
-      setFilter('all');
-      setPage(1);
-      setRowsLoading(true);
+      prepareForPreview();
       setSummary(next);
       setOutdated(false);
       setApplyError('');
@@ -114,25 +92,6 @@ function App() {
     }
   }
 
-  function changeFilter(next: ActionFilter) {
-    if (next === filter && page === 1) return;
-    setRowsLoading(true);
-    setPageData(null);
-    setFilter(next);
-    setPage(1);
-  }
-
-  function changePage(next: number) {
-    setRowsLoading(true);
-    setPageData(null);
-    setPage(next);
-  }
-
-  function retryRows() {
-    setRowsLoading(true);
-    setRetryKey((value) => value + 1);
-  }
-
   function cancelApply() {
     setConfirming(false);
     setApplyError('');
@@ -140,12 +99,9 @@ function App() {
 
   function reset() {
     setSummary(null);
-    setPageData(null);
-    setRowsError('');
+    clearRows();
     setFile(null);
     setUploadError('');
-    setFilter('all');
-    setPage(1);
     setApplyError('');
     setConfirming(false);
     setOutdated(false);

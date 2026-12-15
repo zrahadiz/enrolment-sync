@@ -109,3 +109,7 @@ Codex assisted with extracting file-wide classification from the staging coordin
 Codex assisted with separating shared-person result assembly from database diff orchestration, naming existing batch limits, and adding focused tests for timestamp, skip and malformed-data cases.
 
 The first lint run flagged one overlong test line; it was reformatted before rerunning lint.
+
+## Preview-row loading refactor
+
+Codex assisted with separating preview-row requests, filtering, pagination and retry state into a React hook. An interaction test checks that changing the filter aborts the previous in-flight request.
