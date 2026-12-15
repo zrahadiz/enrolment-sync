@@ -262,6 +262,33 @@ describe('import preview', () => {
     expect(screen.getByText(/No additional changes were made/)).toBeInTheDocument();
   });
 
+  it('can retry an apply after a connection failure and show an already-applied result', async () => {
+    let applyRequests = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.endsWith('/apply')) {
+        applyRequests++;
+        if (applyRequests === 1) throw new TypeError('Connection lost');
+        return response({ status: 'applied', revision: 1, domain_changed: false, already_applied: true });
+      }
+      if (url.includes('/rows?')) return response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+      return response(summary);
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the API');
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByText('This preview was already applied')).toBeInTheDocument();
+    expect(screen.getByText(/No additional changes were made/)).toBeInTheDocument();
+    expect(applyRequests).toBe(2);
+  });
+
   it('does not mistake other 409 errors for an outdated preview', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

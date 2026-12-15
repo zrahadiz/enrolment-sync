@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, applyPreview, createPreview, getSummary } from './api';
-import type { ApplyResult, ImportSummary } from './api';
+import { createPreview, getSummary } from './api';
+import type { ImportSummary } from './api';
 import { ApplyPanel } from './components/ApplyPanel';
 import { FileIcon, Icon } from './components/Icons';
 import { PreviewResults } from './components/PreviewResults';
 import { UploadPanel } from './components/UploadPanel';
+import { useApplyPreview } from './useApplyPreview';
 import { usePreviewRows } from './usePreviewRows';
 
 function App() {
@@ -13,11 +14,10 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [summary, setSummary] = useState<ImportSummary | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState('');
-  const [outdated, setOutdated] = useState(false);
-  const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
+  const {
+    confirming, applying, applyError, outdated, applyResult,
+    requestApply, cancelApply, resetApply, onApply,
+  } = useApplyPreview(summary?.id ?? null);
   const {
     filter, page, pageData, rowsLoading, rowsError,
     prepareForPreview, clearRows, changeFilter, changePage, retryRows,
@@ -42,10 +42,7 @@ function App() {
       const next = await getSummary(id);
       prepareForPreview();
       setSummary(next);
-      setOutdated(false);
-      setApplyError('');
-      setConfirming(false);
-      setApplyResult(null);
+      resetApply();
     } catch (error: unknown) {
       setUploadError(error instanceof Error ? error.message : 'Could not create the preview.');
     } finally {
@@ -58,40 +55,12 @@ function App() {
     void buildPreview();
   }
 
-  async function onApply() {
-    if (!summary || applying || outdated || applyResult) return;
-    setApplying(true);
-    setApplyError('');
-    try {
-      const result = await applyPreview(summary.id);
-      setApplyResult(result);
-      setConfirming(false);
-    } catch (error: unknown) {
-      if (error instanceof ApiError && error.status === 409 && error.resultStatus === 'outdated') {
-        setOutdated(true);
-        setConfirming(false);
-      } else {
-        setApplyError(error instanceof Error ? error.message : 'Could not apply the import.');
-      }
-    } finally {
-      setApplying(false);
-    }
-  }
-
-  function cancelApply() {
-    setConfirming(false);
-    setApplyError('');
-  }
-
   function reset() {
     setSummary(null);
     clearRows();
     setFile(null);
     setUploadError('');
-    setApplyError('');
-    setConfirming(false);
-    setOutdated(false);
-    setApplyResult(null);
+    resetApply();
   }
 
   return (
@@ -155,7 +124,7 @@ function App() {
               summary={summary} applyResult={applyResult} outdated={outdated} uploadError={uploadError}
               applyError={applyError} uploading={uploading} confirming={confirming} applying={applying}
               buildPreview={buildPreview} onApply={onApply}
-              onRequestApply={() => setConfirming(true)}
+              onRequestApply={requestApply}
               onCancelApply={cancelApply}
             />
             <PreviewResults

@@ -117,3 +117,7 @@ Codex assisted with separating preview-row requests, filtering, pagination and r
 ## Upload interaction refactor
 
 Codex assisted with moving file-input and drag-and-drop interactions into the upload panel while keeping file-size validation in the application. Tests cover dropped files and the size limit.
+
+## Apply workflow refactor
+
+Codex assisted with grouping apply confirmation, result and error state in a React hook. An interaction test verifies retrying after a connection failure when the server reports that the preview was already applied.
