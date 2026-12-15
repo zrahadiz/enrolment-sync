@@ -7,19 +7,6 @@ namespace App\Http;
 final readonly class RejectFieldEncoder
 {
     /**
-     * @param list<string> $columns
-     * @return list<string>
-     */
-    public function headers(array $columns): array
-    {
-        $headers = [];
-        foreach ($columns as $column) {
-            $headers[] = $this->isText($column) ? 'input:' . $column : 'input_bytes:' . base64_encode($column);
-        }
-        return $headers;
-    }
-
-    /**
      * @param list<string> $input
      * @return array{values: list<string>, encoded: list<int>, escaped: list<int>}
      */

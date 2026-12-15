@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getRows } from './api';
-import type { ActionFilter, ImportSummary, PreviewPage } from './api';
+import type { ActionFilter, ImportSummary, PreviewGroup, PreviewPage } from './api';
 
-export function usePreviewRows(summary: ImportSummary | null) {
+export function usePreviewRows(summary: ImportSummary | null, group: PreviewGroup) {
   const [filter, setFilter] = useState<ActionFilter>('all');
   const [page, setPage] = useState(1);
   const [pageData, setPageData] = useState<PreviewPage | null>(null);
@@ -13,7 +13,7 @@ export function usePreviewRows(summary: ImportSummary | null) {
   useEffect(() => {
     if (!summary) return;
     const controller = new AbortController();
-    getRows(summary.id, page, filter, controller.signal)
+    getRows(summary.id, page, filter, controller.signal, group)
       .then((result) => {
         setPageData(result);
         setRowsError('');
@@ -27,7 +27,7 @@ export function usePreviewRows(summary: ImportSummary | null) {
         if (!controller.signal.aborted) setRowsLoading(false);
       });
     return () => controller.abort();
-  }, [summary, page, filter, retryKey]);
+  }, [summary, page, filter, retryKey, group]);
 
   function prepareForPreview() {
     setFilter('all');

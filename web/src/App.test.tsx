@@ -85,15 +85,17 @@ describe('import preview', () => {
       if (url.pathname === '/api/imports/42') return response(summary);
       const filter = url.searchParams.get('action');
       const page = Number(url.searchParams.get('page'));
-      if (filter === 'skip') {
+      if (url.searchParams.get('group') === 'rejected') {
         return response({
           id: 42, page, limit: 10, total: 2,
           rows: [{ ...row, line: 5, action: 'skip', reason: 'invalid_email', email: null,
             first_name: null, last_name: null, course_code: null, role: null,
+            raw_fields: { email: 'invalid-email', first_name: 'Alex', last_name: 'Smith', course_code: 'COURSE-1', role: 'student' },
             validation_errors: [{ field: 'email', reason: 'invalid_email', message: 'Email address is invalid.' }],
             change_details: {} }],
         });
       }
+      expect(filter).toBeNull();
       return response({ id: 42, page, limit: 10, total: 12, rows: [{ ...row, line: page === 1 ? 1 : 11 }] });
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -107,16 +109,20 @@ describe('import preview', () => {
     await user.click(button);
     expect(await screen.findByRole('heading', { name: /review your import/i })).toBeInTheDocument();
     expect(await screen.findByText('student@example.com')).toBeInTheDocument();
-    await user.click(screen.getByText('View details'));
-    expect(screen.getByText('Enrolment')).toBeInTheDocument();
+    const accepted = screen.getByRole('region', { name: 'Accepted records' });
+    const rejected = screen.getByRole('region', { name: 'Rejected records' });
+    expect(await within(rejected).findByText('invalid-email')).toBeInTheDocument();
+    await user.click(within(accepted).getByText('View details'));
+    expect(within(accepted).getByText('Enrolment')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Next page' }));
-    await waitFor(() => expect(screen.getByText('Page 2 of 2')).toBeInTheDocument());
-    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('page=2'))).toBe(true);
+    await user.click(within(accepted).getByRole('button', { name: 'Next accepted page' }));
+    await waitFor(() => expect(within(accepted).getByText('Page 2 of 2')).toBeInTheDocument());
+    expect(within(rejected).getByText('Page 1 of 1')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('page=2') && String(input).includes('group=accepted'))).toBe(true);
 
-    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
-    expect(await screen.findByText('Invalid email address')).toBeInTheDocument();
-    const table = screen.getByRole('table');
+    await user.selectOptions(within(rejected).getByLabelText('Show'), 'skip');
+    expect(await within(rejected).findByText('Invalid email address')).toBeInTheDocument();
+    const table = within(rejected).getByRole('table');
     await user.click(within(table).getByText('View details'));
     expect(within(table).getByText(/Email address is invalid/)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('action=skip'))).toBe(true);
@@ -138,6 +144,7 @@ describe('import preview', () => {
       const url = String(input);
       if (url.endsWith('/preview')) return response({ id: 42 }, 201);
       if (url.includes('/rows?')) {
+        if (url.includes('group=rejected')) return response({ id: 42, page: 1, limit: 10, total: 0, rows: [] });
         rowRequests++;
         return rowRequests === 1
           ? response({ error: 'Could not load rows.' }, 500)
@@ -161,6 +168,9 @@ describe('import preview', () => {
       const url = new URL(String(input), 'http://localhost');
       if (url.pathname.endsWith('/preview')) return response({ id: 42 }, 201);
       if (url.pathname.endsWith('/rows')) {
+        if (url.searchParams.get('group') === 'accepted') {
+          return response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+        }
         if (!url.searchParams.has('action')) {
           const signal = init?.signal;
           if (!signal) throw new Error('Expected an abort signal.');
@@ -181,7 +191,7 @@ describe('import preview', () => {
     await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Preview import' }));
     await waitFor(() => expect(signals).toHaveLength(1));
-    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    await user.selectOptions(within(screen.getByRole('region', { name: 'Rejected records' })).getByLabelText('Show'), 'skip');
     expect(await screen.findByText('Invalid email address')).toBeInTheDocument();
     expect(signals[0].aborted).toBe(true);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -214,7 +224,7 @@ describe('import preview', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
     expect(await screen.findByRole('heading', { name: 'Import complete' })).toBeInTheDocument();
     expect(screen.getByText(/Eligible changes have been applied/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    await user.selectOptions(within(screen.getByRole('region', { name: 'Rejected records' })).getByLabelText('Show'), 'skip');
     expect(screen.getByRole('heading', { name: 'Import complete' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Apply import' })).not.toBeInTheDocument();
   });
@@ -236,7 +246,7 @@ describe('import preview', () => {
     await user.click(screen.getByRole('button', { name: 'Apply import' }));
     await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No changes from this preview were applied');
-    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    await user.selectOptions(within(screen.getByRole('region', { name: 'Rejected records' })).getByLabelText('Show'), 'skip');
     expect(screen.getByRole('alert')).toHaveTextContent('outdated');
     await user.click(screen.getByRole('button', { name: 'Create fresh preview' }));
     await waitFor(() => expect(screen.getByRole('link', { name: 'Download rejects.csv' })).toHaveAttribute('href', '/api/imports/43/rejects.csv'));

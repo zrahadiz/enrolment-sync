@@ -26,13 +26,22 @@ final readonly class RejectCsvExporter
         );
         $statement->execute([$jobId]);
         $first = $statement->fetch(PDO::FETCH_ASSOC);
-        $headers = [];
+        $headerFields = ['values' => [], 'encoded' => [], 'escaped' => []];
+        $reasonHeader = 'reason';
         if ($first !== false) {
             if (!is_string($first['raw_data'])) {
                 throw new RuntimeException('Invalid staged raw data.');
             }
             $row = $this->codec->decode((int) $first['line_number'], $first['raw_data']);
-            $headers = $this->fieldEncoder->headers($row->header->columns);
+            $headerFields = $this->fieldEncoder->values($row->header->columns);
+            $existing = array_fill_keys($row->header->columns, true);
+            if (isset($existing[$reasonHeader])) {
+                $reasonHeader = 'reject_reason';
+                $suffix = 2;
+                while (isset($existing[$reasonHeader])) {
+                    $reasonHeader = 'reject_reason_' . $suffix++;
+                }
+            }
         }
 
         $buffer = fopen('php://temp/maxmemory:2097152', 'w+b');
@@ -40,32 +49,65 @@ final readonly class RejectCsvExporter
             throw new RuntimeException('Could not create CSV export buffer.');
         }
         try {
-            $this->writeRow($output, $buffer, array_merge([
-                'line', 'action', 'reason', 'validation_errors', 'explanation', 'is_blank',
-                'encoded_fields', 'escaped_fields',
-            ], $headers));
+            $this->writeRow($output, $buffer, [...$headerFields['values'], $reasonHeader]);
             foreach ($this->rows($jobId) as $stored) {
                 if (!is_string($stored['raw_data']) || !is_string($stored['validation_errors'])) {
                     throw new RuntimeException('Invalid staged reject.');
                 }
                 $raw = $this->codec->decode((int) $stored['line_number'], $stored['raw_data']);
                 $fields = $this->fieldEncoder->values($raw->values);
-                $explanation = is_string($stored['explanation']) ? $stored['explanation'] : '';
-                [$explanation] = $this->fieldEncoder->spreadsheetSafe($explanation);
-                $this->writeRow($output, $buffer, array_merge([
-                    (string) $raw->line,
-                    (string) $stored['action'],
-                    (string) $stored['reason'],
-                    $stored['validation_errors'],
-                    $explanation,
-                    $raw->isBlank ? 'true' : 'false',
-                    json_encode($fields['encoded'], JSON_THROW_ON_ERROR),
-                    json_encode($fields['escaped'], JSON_THROW_ON_ERROR),
-                ], $fields['values']));
+                $values = array_pad($fields['values'], count($headerFields['values']), '');
+                $values[] = $this->rejectionReason($stored, $raw->isBlank, $fields, $headerFields);
+                $this->writeRow($output, $buffer, $values);
             }
         } finally {
             fclose($buffer);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $stored
+     * @param array{values: list<string>, encoded: list<int>, escaped: list<int>} $fields
+     * @param array{values: list<string>, encoded: list<int>, escaped: list<int>} $headers
+     */
+    private function rejectionReason(array $stored, bool $blank, array $fields, array $headers): string
+    {
+        $code = (string) $stored['reason'];
+        $description = match ($code) {
+            'invalid_email' => 'Invalid email address',
+            'missing_field' => 'Missing or invalid field',
+            'bad_date' => 'Invalid or ambiguous date',
+            'ends_before_start' => 'End date is before start',
+            'role_conflict_in_file' => 'Conflicting roles in file',
+            'stale_source' => 'Source data is stale or differs at the same timestamp',
+            'duplicate_in_file' => 'Duplicate in file',
+            default => $code,
+        };
+        $parts = ['Record ' . (int) $stored['line_number'] . ': ' . $description . ' (' . $code . ')'];
+        if ($blank) {
+            $parts[] = 'Blank record';
+        }
+        $errors = json_decode((string) $stored['validation_errors'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($errors)) {
+            throw new RuntimeException('Invalid staged validation errors.');
+        }
+        foreach ($errors as $error) {
+            if (is_array($error) && is_string($error['field'] ?? null) && is_string($error['message'] ?? null)) {
+                $parts[] = $error['field'] . ': ' . $error['message'];
+            }
+        }
+        if (is_string($stored['explanation']) && $stored['explanation'] !== '') {
+            $parts[] = $stored['explanation'];
+        }
+        foreach (['encoded' => 'base64', 'escaped' => 'spreadsheet-escaped'] as $key => $label) {
+            if ($fields[$key] !== []) {
+                $parts[] = $label . ' input columns: ' . implode(',', $fields[$key]);
+            }
+            if ($headers[$key] !== []) {
+                $parts[] = $label . ' header columns: ' . implode(',', $headers[$key]);
+            }
+        }
+        return implode('; ', $parts);
     }
 
     /** @return Generator<int, array<string, mixed>> */

@@ -13,11 +13,13 @@ final class RejectFieldEncoderTest extends TestCase
     {
         $encoder = new RejectFieldEncoder();
 
+        $result = $encoder->values(['email', '=header', "bad\xFF", "nul\0"]);
         self::assertSame(
-            ['input:email', 'input:=header', 'input_bytes:' . base64_encode("bad\xFF"),
-                'input_bytes:' . base64_encode("nul\0")],
-            $encoder->headers(['email', '=header', "bad\xFF", "nul\0"]),
+            ['email', "'=header", base64_encode("bad\xFF"), base64_encode("nul\0")],
+            $result['values'],
         );
+        self::assertSame([3, 4], $result['encoded']);
+        self::assertSame([2], $result['escaped']);
     }
 
     public function testValuesCanBeRecoveredAfterEncodingAndFormulaEscaping(): void

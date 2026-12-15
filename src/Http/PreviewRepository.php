@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Staging\RawRowCodec;
 use DateTimeImmutable;
 use DateTimeZone;
 use Generator;
@@ -59,7 +60,7 @@ final readonly class PreviewRepository
         return $statement->fetchColumn() !== false;
     }
 
-    public function countRows(int $jobId, ?string $action): int
+    public function countRows(int $jobId, ?string $action, ?string $group = null): int
     {
         $sql = 'SELECT COUNT(*) FROM import_rows WHERE import_job_id = ?';
         $parameters = [$jobId];
@@ -67,13 +68,14 @@ final readonly class PreviewRepository
             $sql .= ' AND action = ?';
             $parameters[] = $action;
         }
+        $sql .= $this->groupCondition($group);
         $statement = $this->connection->prepare($sql);
         $statement->execute($parameters);
         return (int) $statement->fetchColumn();
     }
 
     /** @return Generator<int, array<string, mixed>> */
-    public function rows(int $jobId, ?string $action, int $page, int $limit): Generator
+    public function rows(int $jobId, ?string $action, int $page, int $limit, ?string $group = null): Generator
     {
         $offset = ($page - 1) * $limit;
         $lastLine = 0;
@@ -81,11 +83,13 @@ final readonly class PreviewRepository
         while ($remaining > 0) {
             $chunk = min(5, $remaining);
             $sql = 'SELECT line_number, action, reason, email, first_name, last_name, course_code, role,
-                starts_at, ends_at, status, source_updated_at, validation_errors, change_details
+                starts_at, ends_at, status, source_updated_at, validation_errors, change_details,
+                CASE WHEN action IN (\'skip\', \'conflict\') THEN raw_data ELSE NULL END AS rejected_raw_data
                 FROM import_rows WHERE import_job_id = ? AND line_number > ?';
             if ($action !== null) {
                 $sql .= ' AND action = ?';
             }
+            $sql .= $this->groupCondition($group);
             $sql .= ' ORDER BY line_number LIMIT ? OFFSET ?';
             $statement = $this->connection->prepare($sql);
             $index = 1;
@@ -126,7 +130,7 @@ final readonly class PreviewRepository
         if (!is_array($errors) || !is_object($details)) {
             throw new RuntimeException('Preview row contains invalid details.');
         }
-        return [
+        $result = [
             'line' => (int) $row['line_number'],
             'action' => $row['action'],
             'reason' => $row['reason'],
@@ -142,6 +146,28 @@ final readonly class PreviewRepository
             'validation_errors' => $errors,
             'change_details' => $details,
         ];
+        if (is_string($row['rejected_raw_data'])) {
+            $raw = (new RawRowCodec())->decode((int) $row['line_number'], $row['rejected_raw_data']);
+            $result['raw_fields'] = [];
+            foreach (['email', 'first_name', 'last_name', 'course_code', 'role'] as $field) {
+                $value = $raw->value($field);
+                if ($value !== null && (!mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0"))) {
+                    $value = 'base64:' . base64_encode($value);
+                }
+                $result['raw_fields'][$field] = $value;
+            }
+        }
+        return $result;
+    }
+
+    private function groupCondition(?string $group): string
+    {
+        return match ($group) {
+            'accepted' => " AND action IN ('create', 'update', 'unchanged')",
+            'rejected' => " AND action IN ('skip', 'conflict')",
+            null => '',
+            default => throw new RuntimeException('Invalid preview group.'),
+        };
     }
 
     private function date(mixed $value): ?string

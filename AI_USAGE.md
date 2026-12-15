@@ -125,3 +125,7 @@ Codex assisted with grouping apply confirmation, result and error state in a Rea
 ## Reject export refactor
 
 Codex assisted with separating reject-field encoding and spreadsheet escaping from CSV streaming. Unit tests check byte recovery, header encoding and formula protection.
+
+## Review tables and reject format
+
+Codex assisted with separating accepted and rejected preview rows into independently paginated tables and changing the reject CSV format. The developer chose original input columns followed by a readable reason; encoded bytes and spreadsheet-escaped positions are identified in that reason where needed.

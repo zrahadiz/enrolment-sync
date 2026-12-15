@@ -18,10 +18,8 @@ function App() {
     confirming, applying, applyError, outdated, applyResult,
     requestApply, cancelApply, resetApply, onApply,
   } = useApplyPreview(summary?.id ?? null);
-  const {
-    filter, page, pageData, rowsLoading, rowsError,
-    prepareForPreview, clearRows, changeFilter, changePage, retryRows,
-  } = usePreviewRows(summary);
+  const acceptedRows = usePreviewRows(summary, 'accepted');
+  const rejectedRows = usePreviewRows(summary, 'rejected');
 
   function chooseFile(next: File | null) {
     setUploadError('');
@@ -40,7 +38,8 @@ function App() {
     try {
       const id = await createPreview(file);
       const next = await getSummary(id);
-      prepareForPreview();
+      acceptedRows.prepareForPreview();
+      rejectedRows.prepareForPreview();
       setSummary(next);
       resetApply();
     } catch (error: unknown) {
@@ -57,7 +56,8 @@ function App() {
 
   function reset() {
     setSummary(null);
-    clearRows();
+    acceptedRows.clearRows();
+    rejectedRows.clearRows();
     setFile(null);
     setUploadError('');
     resetApply();
@@ -128,9 +128,7 @@ function App() {
               onCancelApply={cancelApply}
             />
             <PreviewResults
-              summary={summary} filter={filter} changeFilter={changeFilter} applyResult={applyResult}
-              rowsError={rowsError} rowsLoading={rowsLoading} pageData={pageData} page={page}
-              changePage={changePage} retryRows={retryRows}
+              summary={summary} acceptedRows={acceptedRows} rejectedRows={rejectedRows} applyResult={applyResult}
             />
           </section>
         )}

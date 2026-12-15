@@ -28,7 +28,7 @@ Schema initialization is repeatable for the current schema; it is not a database
 ## Using the web UI
 
 1. Choose a CSV file and select **Preview import**. A preview job is stored, but enrolments are not changed.
-2. Review the counts, filters, row details, reasons and proposed changes. **Download rejects.csv** exports skipped and conflicted rows.
+2. Review accepted and rejected records in their separate tables, with independent filters and pagination. **Download rejects.csv** exports skipped and conflicted rows in the input column order with one additional reason column.
 3. Select **Apply import**, then **Confirm apply**. Eligible changes are applied together; skipped and conflicting rows are excluded. If another import makes the preview outdated, create a fresh preview before applying.
 
 Applying a preview changes the configured application database. The sample file at `sample/enrolments_sample.csv` is useful for trying the flow. An empty database produces 32 creates, two skips and two conflicts for that sample.

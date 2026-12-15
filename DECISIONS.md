@@ -102,7 +102,9 @@ The CLI exits successfully after a completed preview or import even when individ
 
 **Status:** Accepted
 
-The reject download contains all skipped and conflicted rows, including duplicate and stale rows. Original input values are included; invalid UTF-8 or NUL-containing values are base64-encoded and identified by their 1-based input-column positions. Formula-like spreadsheet cells receive a leading apostrophe and their input positions are recorded separately so the original value can be recovered. Invalid input-header bytes are represented as base64 with a distinct header prefix. Blank records remain marked as blank without inventing input fields.
+The reject download contains all skipped and conflicted rows, including duplicate and stale rows. The developer chose original input columns in order followed by a single readable reason column. If an input header already uses `reason`, the added header is named `reject_reason` or given a unique suffix.
+
+Invalid UTF-8 or NUL-containing values and headers are base64-encoded. Formula-like cells receive a leading apostrophe. The reason identifies affected 1-based column positions, so the original bytes can be recovered when a reject row exists. A blank logical record is identified in its reason; empty placeholders keep the output aligned with the header. Header-only imports do not retain their original header, and exports with no rejected rows cannot include recovery hints for exceptional header bytes.
 
 ## DEC-030: Empty and header-only files
 

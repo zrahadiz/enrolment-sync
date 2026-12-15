@@ -2,6 +2,7 @@ export const SYNC_CLIENT_REV = '6279b67c';
 
 export type ImportAction = 'create' | 'update' | 'unchanged' | 'skip' | 'conflict';
 export type ActionFilter = ImportAction | 'all';
+export type PreviewGroup = 'accepted' | 'rejected';
 
 export interface ImportSummary {
   id: number;
@@ -35,6 +36,7 @@ export interface PreviewRow {
   source_updated_at: string | null;
   validation_errors: ValidationError[];
   change_details: Record<string, unknown>;
+  raw_fields?: Partial<Record<'email' | 'first_name' | 'last_name' | 'course_code' | 'role', string | null>>;
 }
 
 export interface PreviewPage {
@@ -104,8 +106,10 @@ export function getSummary(id: number): Promise<ImportSummary> {
   return request<ImportSummary>(`/api/imports/${id}`);
 }
 
-export function getRows(id: number, page: number, action: ActionFilter, signal: AbortSignal): Promise<PreviewPage> {
-  const query = new URLSearchParams({ page: String(page), limit: '10' });
+export function getRows(
+  id: number, page: number, action: ActionFilter, signal: AbortSignal, group: PreviewGroup,
+): Promise<PreviewPage> {
+  const query = new URLSearchParams({ page: String(page), limit: '10', group });
   if (action !== 'all') query.set('action', action);
   return request<PreviewPage>(`/api/imports/${id}/rows?${query}`, { signal });
 }

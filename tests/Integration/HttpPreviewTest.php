@@ -82,6 +82,9 @@ final class HttpPreviewTest extends TestCase
         self::assertSame([6, 7, 8, 9, 10], array_column($second['rows'], 'line'));
         self::assertSame('invalid_email', $first['rows'][4]['reason']);
         self::assertNotEmpty($first['rows'][4]['validation_errors']);
+        self::assertSame('john@example.com@example.com', $first['rows'][4]['raw_fields']['email']);
+        self::assertSame('Mei', $first['rows'][4]['raw_fields']['first_name']);
+        self::assertArrayNotHasKey('raw_fields', $first['rows'][0]);
         self::assertArrayHasKey('enrolment', $first['rows'][0]['change_details']);
         $skips = $this->json($this->get(
             '/api/imports/' . $id . '/rows',
@@ -91,6 +94,24 @@ final class HttpPreviewTest extends TestCase
         self::assertSame([10], array_column($skips['rows'], 'line'));
         $conflicts = $this->json($this->get('/api/imports/' . $id . '/rows', ['action' => 'conflict']));
         self::assertSame([15, 16], array_column($conflicts['rows'], 'line'));
+        $accepted = $this->json($this->get(
+            '/api/imports/' . $id . '/rows',
+            ['group' => 'accepted', 'limit' => '5', 'page' => '2'],
+        ));
+        self::assertSame(32, $accepted['total']);
+        self::assertSame([7, 8, 9, 11, 12], array_column($accepted['rows'], 'line'));
+        $rejected = $this->json($this->get(
+            '/api/imports/' . $id . '/rows',
+            ['group' => 'rejected', 'limit' => '2', 'page' => '2'],
+        ));
+        self::assertSame(4, $rejected['total']);
+        self::assertSame([15, 16], array_column($rejected['rows'], 'line'));
+        $rejectedSkips = $this->json($this->get(
+            '/api/imports/' . $id . '/rows',
+            ['group' => 'rejected', 'action' => 'skip'],
+        ));
+        self::assertSame(2, $rejectedSkips['total']);
+        self::assertSame([5, 10], array_column($rejectedSkips['rows'], 'line'));
     }
 
     public function testRejectsMissingOversizedAndMalformedUploadsWithoutJobs(): void
@@ -176,6 +197,7 @@ final class HttpPreviewTest extends TestCase
         self::assertSame(400, $this->get('/api/imports/1/rows', ['limit' => '101'])->getStatusCode());
         self::assertSame(400, $this->get('/api/imports/1/rows', ['page' => '0'])->getStatusCode());
         self::assertSame(400, $this->get('/api/imports/1/rows', ['action' => 'unknown'])->getStatusCode());
+        self::assertSame(400, $this->get('/api/imports/1/rows', ['group' => 'unknown'])->getStatusCode());
         self::assertSame(400, $this->get('/api/imports/9999999999999999999999999')->getStatusCode());
         $request = (new ServerRequestFactory())->createServerRequest('GET', '/api/imports/1/rows')
             ->withQueryParams(['action' => ['skip']]);
@@ -233,10 +255,16 @@ final class HttpPreviewTest extends TestCase
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
         $rows = $this->csv((string) $response->getBody());
         self::assertCount(5, $rows);
-        self::assertSame(['5', '10', '15', '16'], array_column(array_slice($rows, 1), 0));
-        self::assertSame('input:email', $rows[0][8]);
-        self::assertSame('invalid_email', $rows[1][2]);
-        self::assertSame('role_conflict_in_file', $rows[3][2]);
+        self::assertSame('email', $rows[0][0]);
+        self::assertSame('notes', $rows[0][9]);
+        self::assertSame('reason', $rows[0][10]);
+        self::assertSame('john@example.com@example.com', $rows[1][0]);
+        self::assertSame('user10@example.com', $rows[2][0]);
+        self::assertSame('user15@example.com', $rows[3][0]);
+        self::assertSame('USER15@EXAMPLE.COM', $rows[4][0]);
+        self::assertStringContainsString('Record 5: Invalid email address (invalid_email)', $rows[1][10]);
+        self::assertStringContainsString('email: Email address is invalid.', $rows[1][10]);
+        self::assertStringContainsString('role_conflict_in_file', $rows[3][10]);
     }
 
     public function testRejectCsvEscapesFormulasAndPreservesInvalidBytes(): void
@@ -268,20 +296,24 @@ final class HttpPreviewTest extends TestCase
             self::assertStringNotContainsString("\0", $content);
             $rows = $this->csv($content);
             self::assertCount(3, $rows);
-            self::assertSame('input:=header', $rows[0][17]);
-            self::assertSame('input_bytes:' . base64_encode("raw\xFF"), $rows[0][18]);
-            self::assertSame("' \t=2+2", $rows[1][9]);
-            self::assertSame("'@Name", $rows[1][10]);
-            self::assertSame("'+cmd", $rows[1][17]);
-            self::assertSame("'+A==", $rows[1][18]);
-            self::assertSame(base64_encode("\0A"), $rows[1][19]);
-            self::assertSame("'-42", $rows[1][20]);
-            self::assertSame("'\u{00A0}=1+2", $rows[1][21]);
-            self::assertSame([11, 12], json_decode($rows[1][6], true, 512, JSON_THROW_ON_ERROR));
-            self::assertSame([2, 3, 10, 11, 13, 14], json_decode($rows[1][7], true, 512, JSON_THROW_ON_ERROR));
-            self::assertSame("\xF8", base64_decode(substr($rows[1][18], 1), true));
-            self::assertSame('true', $rows[2][5]);
-            self::assertCount(8, $rows[2]);
+            self::assertSame("'=header", $rows[0][9]);
+            self::assertSame(base64_encode("raw\xFF"), $rows[0][10]);
+            self::assertSame('reason', $rows[0][14]);
+            self::assertSame("' \t=2+2", $rows[1][1]);
+            self::assertSame("'@Name", $rows[1][2]);
+            self::assertSame("'+cmd", $rows[1][9]);
+            self::assertSame("'+A==", $rows[1][10]);
+            self::assertSame(base64_encode("\0A"), $rows[1][11]);
+            self::assertSame("'-42", $rows[1][12]);
+            self::assertSame("'\u{00A0}=1+2", $rows[1][13]);
+            self::assertStringContainsString('base64 input columns: 11,12', $rows[1][14]);
+            self::assertStringContainsString('spreadsheet-escaped input columns: 2,3,10,11,13,14', $rows[1][14]);
+            self::assertStringContainsString('base64 header columns: 11', $rows[1][14]);
+            self::assertStringContainsString('spreadsheet-escaped header columns: 10', $rows[1][14]);
+            self::assertSame("\xF8", base64_decode(substr($rows[1][10], 1), true));
+            self::assertSame(array_fill(0, 14, ''), array_slice($rows[2], 0, 14));
+            self::assertStringContainsString('Blank record', $rows[2][14]);
+            self::assertCount(15, $rows[2]);
         } finally {
             if (is_resource($file)) {
                 fclose($file);
@@ -307,7 +339,7 @@ final class HttpPreviewTest extends TestCase
             self::assertSame(200, $response->getStatusCode());
             $rows = $this->csv((string) $response->getBody());
             self::assertCount(1, $rows);
-            self::assertCount(8, $rows[0]);
+            self::assertSame(['reason'], $rows[0]);
         } finally {
             unlink($path);
         }
@@ -329,7 +361,34 @@ final class HttpPreviewTest extends TestCase
             $response = $this->get('/api/imports/' . $this->json($preview)['id'] . '/rejects.csv');
             $rows = $this->csv((string) $response->getBody());
             self::assertCount(1, $rows);
-            self::assertSame('input:email', $rows[0][8]);
+            self::assertSame('email', $rows[0][0]);
+            self::assertSame('reason', $rows[0][9]);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testRejectReasonHeaderDoesNotDuplicateAnInputColumn(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_reason_column_');
+        self::assertNotFalse($path);
+        try {
+            $header = 'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at,'
+                . 'reason,reject_reason';
+            $row = 'invalid,A,B,C,student,2026-01-01T12:00:00,2026-12-01T12:00:00,'
+                . 'active,2026-01-01T12:00:00,existing,other';
+            file_put_contents($path, $header . "\n" . $row . "\n");
+            $upload = new UploadedFile($path, 'reason.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $preview = $this->app()->handle($request);
+            self::assertSame(201, $preview->getStatusCode());
+
+            $response = $this->get('/api/imports/' . $this->json($preview)['id'] . '/rejects.csv');
+            $rows = $this->csv((string) $response->getBody());
+            self::assertSame(['reason', 'reject_reason', 'reject_reason_2'], array_slice($rows[0], -3));
+            self::assertSame(['existing', 'other'], array_slice($rows[1], 9, 2));
+            self::assertStringContainsString('invalid_email', $rows[1][11]);
         } finally {
             unlink($path);
         }
@@ -359,8 +418,9 @@ final class HttpPreviewTest extends TestCase
             self::assertSame(200, $response->getStatusCode());
             $rows = $this->csv((string) $response->getBody());
             self::assertCount(3, $rows);
-            self::assertSame(['2', '3'], array_column(array_slice($rows, 1), 0));
-            self::assertSame(['duplicate_in_file', 'stale_source'], array_column(array_slice($rows, 1), 2));
+            self::assertStringContainsString('Record 2: Duplicate in file (duplicate_in_file)', $rows[1][9]);
+            self::assertStringContainsString('Record 3:', $rows[2][9]);
+            self::assertStringContainsString('stale_source', $rows[2][9]);
         } finally {
             if (is_resource($file)) {
                 fclose($file);
@@ -391,8 +451,8 @@ final class HttpPreviewTest extends TestCase
             $job = $this->json($second)['id'];
             $response = $this->get('/api/imports/' . $job . '/rejects.csv');
             $rows = $this->csv((string) $response->getBody());
-            self::assertSame('stale_source', $rows[1][2]);
-            self::assertStringContainsString('equal', $rows[1][4]);
+            self::assertStringContainsString('stale_source', $rows[1][9]);
+            self::assertStringContainsString('equal', $rows[1][9]);
         } finally {
             unlink($path);
         }
@@ -449,6 +509,7 @@ final class HttpPreviewTest extends TestCase
             self::assertSame(['create', 'skip'], array_column($rows, 'action'));
             self::assertSame('missing_field', $rows[1]['reason']);
             self::assertSame('first_name', $rows[1]['validation_errors'][0]['field']);
+            self::assertSame('base64:' . base64_encode("\xFF"), $rows[1]['raw_fields']['first_name']);
         } finally {
             unlink($path);
         }

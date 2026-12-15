@@ -71,10 +71,12 @@ final readonly class PreviewController
         $page = $this->positiveInt($query['page'] ?? '1', 1000000);
         $limit = $this->positiveInt($query['limit'] ?? '50', 100);
         $action = $query['action'] ?? null;
+        $group = $query['group'] ?? null;
         if (
             $jobId === null || $page === null || $limit === null
             || ($action !== null && (!is_string($action)
                 || !in_array($action, ['create', 'update', 'unchanged', 'skip', 'conflict'], true)))
+            || ($group !== null && (!is_string($group) || !in_array($group, ['accepted', 'rejected'], true)))
         ) {
             return JsonResponse::create(['error' => 'Invalid pagination or action filter.'], 400);
         }
@@ -83,12 +85,12 @@ final readonly class PreviewController
             if (!$repository->exists($jobId)) {
                 return JsonResponse::create(['error' => 'Import not found.'], 404);
             }
-            $total = $repository->countRows($jobId, $action);
+            $total = $repository->countRows($jobId, $action, $group);
             $result = (new ResponseFactory())->createResponse()->withHeader('Content-Type', 'application/json');
             $body = $result->getBody();
             $body->write(sprintf('{"id":%d,"page":%d,"limit":%d,"total":%d,"rows":[', $jobId, $page, $limit, $total));
             $first = true;
-            foreach ($repository->rows($jobId, $action, $page, $limit) as $row) {
+            foreach ($repository->rows($jobId, $action, $page, $limit, $group) as $row) {
                 $body->write(($first ? '' : ',') . json_encode($row, JSON_THROW_ON_ERROR));
                 $first = false;
             }

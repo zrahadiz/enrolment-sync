@@ -113,6 +113,7 @@ h2 { color: #1c4336; font-size: 31px; line-height: 1.2; margin-bottom: 8px; }
 .summary-card > strong { display: block; color: #254637; font-family: Georgia, serif; font-weight: 400; font-size: 28px; margin-top: 9px; }
 .summary-card > small { color: #9aaa9d; font-size: 10px; }
 .results-panel { overflow: hidden; }
+.result-group + .result-group { margin-top: 21px; }
 .results-heading { padding: 22px 24px 18px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .results-heading h3 { margin: 0 0 5px; font-size: 14px; color: #2c4e3d; }
 .results-heading p { margin: 0; color: #95a599; font-size: 11px; }
