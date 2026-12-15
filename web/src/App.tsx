@@ -5,6 +5,7 @@ import type { ImportSummary } from './api';
 import { ApplyPanel } from './components/ApplyPanel';
 import { FileIcon, Icon } from './components/Icons';
 import { PreviewResults } from './components/PreviewResults';
+import { RemovalPreview } from './components/RemovalPreview';
 import { UploadPanel } from './components/UploadPanel';
 import { useApplyPreview } from './useApplyPreview';
 import { usePreviewRows } from './usePreviewRows';
@@ -130,6 +131,7 @@ function App() {
             <PreviewResults
               summary={summary} acceptedRows={acceptedRows} rejectedRows={rejectedRows} applyResult={applyResult}
             />
+            <RemovalPreview key={summary.id} summary={summary} />
           </section>
         )}
         <footer className="footer"><span>ENROLMENT SYNC <span className="footer-dot">•</span> SIS IMPORT WORKSPACE</span><span>Thoughtful changes, clear results.</span></footer>

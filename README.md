@@ -31,9 +31,13 @@ Schema initialization is repeatable for the current schema; it is not a database
 2. Review accepted and rejected records in their separate tables, with independent filters and pagination. Every row in a group with conflicting roles is rejected. **Download rejects.csv** exports skipped and conflicted rows in the input column order with one additional reason column.
 3. Select **Apply import**, then **Confirm apply**. Eligible changes are applied together; skipped and conflicting rows are excluded. If another import makes the preview outdated, create a fresh preview before applying.
 
+The preview also lists existing enrolments with no matching validated record and identifies when removals would be withheld because rows are invalid, conflicting or stale. An invalid row might correspond to one of the unmatched enrolments. A header-only file is identified separately. **This list is informational: apply does not remove these enrolments yet.** Snapshot synchronization and its empty-file confirmation are still under development.
+
 Applying a preview changes the configured application database. The sample file at `sample/enrolments_sample.csv` is useful for trying the flow. On an empty database it produces 32 creates, two skips and two conflicts. The web and CLI exclude both conflicting rows.
 
 Previews with selections from the former conflict-resolution workflow must be recreated before apply. The legacy selections table remains in place to detect them; already-applied imports are not reversed.
+
+After updating an existing installation, run `docker compose exec -T api php bin/sync create-schema` to add the snapshot preview tables. Existing previews without this information require a fresh preview to see the list.
 
 ## CSV format and behaviour
 

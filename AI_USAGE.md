@@ -149,3 +149,9 @@ The first lint run found an overlong line in the new integration test; it was re
 Codex assisted with a first-stage removal safety policy and its tests after the developer approved snapshot synchronization. This foundation is not yet connected to preview or apply.
 
 The first lint run flagged the formatting of a multiline loop in the new unit test; it was rewritten before lint was rerun.
+
+## Snapshot removal preview
+
+Codex assisted with connecting the safety policy to a persisted, paginated web preview of missing enrolments. Applying removals is not yet implemented. The first lint run flagged an overlong method declaration, which was reformatted before rerunning lint.
+
+A later lint run caught an extra blank line after the builder was simplified; it was removed.

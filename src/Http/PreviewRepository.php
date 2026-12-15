@@ -41,6 +41,12 @@ final readonly class PreviewRepository
                 $counts[$row['action']] = $count;
             }
         }
+        $statement = $this->connection->prepare(
+            'SELECT disposition, (SELECT COUNT(*) FROM import_snapshot_removals WHERE import_job_id = ?) AS total
+             FROM import_snapshot_previews WHERE import_job_id = ?'
+        );
+        $statement->execute([$jobId, $jobId]);
+        $snapshot = $statement->fetch(PDO::FETCH_ASSOC);
         return [
             'id' => (int) $job['id'],
             'filename' => $job['filename'],
@@ -50,6 +56,9 @@ final readonly class PreviewRepository
             'applied_at' => $this->date($job['applied_at']),
             'total' => $total,
             'counts' => $counts,
+            'snapshot_preview' => $snapshot === false ? null : [
+                'status' => $snapshot['disposition'], 'total' => (int) $snapshot['total'],
+            ],
         ];
     }
 
@@ -58,6 +67,34 @@ final readonly class PreviewRepository
         $statement = $this->connection->prepare('SELECT 1 FROM import_jobs WHERE id = ?');
         $statement->execute([$jobId]);
         return $statement->fetchColumn() !== false;
+    }
+
+    /** @return array<string, mixed> */
+    public function removals(int $jobId, int $page, int $limit): array
+    {
+        $statement = $this->connection->prepare(
+            'SELECT disposition FROM import_snapshot_previews WHERE import_job_id = ?'
+        );
+        $statement->execute([$jobId]);
+        $disposition = $statement->fetchColumn();
+        if ($disposition === false) {
+            return ['status' => 'unavailable', 'page' => $page, 'limit' => $limit, 'total' => 0, 'rows' => []];
+        }
+        $statement = $this->connection->prepare(
+            'SELECT COUNT(*) FROM import_snapshot_removals WHERE import_job_id = ?'
+        );
+        $statement->execute([$jobId]);
+        $total = (int) $statement->fetchColumn();
+        $statement = $this->connection->prepare(
+            'SELECT enrolment_id, email, first_name, last_name, course_code, role, status
+             FROM import_snapshot_removals WHERE import_job_id = ? ORDER BY enrolment_id LIMIT ? OFFSET ?'
+        );
+        $statement->bindValue(1, $jobId, PDO::PARAM_INT);
+        $statement->bindValue(2, $limit, PDO::PARAM_INT);
+        $statement->bindValue(3, ($page - 1) * $limit, PDO::PARAM_INT);
+        $statement->execute();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        return ['status' => $disposition, 'page' => $page, 'limit' => $limit, 'total' => $total, 'rows' => $rows];
     }
 
     public function countRows(int $jobId, ?string $action, ?string $group = null): int

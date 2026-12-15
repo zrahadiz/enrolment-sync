@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { RemovalPreview } from './components/RemovalPreview';
 
 const summary = {
   id: 42,
@@ -12,6 +13,7 @@ const summary = {
   applied_at: null,
   total: 12,
   counts: { create: 10, update: 0, unchanged: 0, skip: 2, conflict: 0 },
+  snapshot_preview: null,
 };
 
 const row = {
@@ -37,6 +39,31 @@ function response(value: unknown, status = 200): Response {
 
 describe('import preview', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('shows withheld missing enrolments without implying they will be removed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ status: 'withheld', page: 1, limit: 10, total: 1,
+      rows: [{ enrolment_id: 1, email: 'example@example.test', first_name: 'Example', last_name: 'Person',
+        course_code: 'COURSE-1', role: 'student', status: 'active' }] })));
+    render(<RemovalPreview summary={{ ...summary, snapshot_preview: { status: 'withheld', total: 1 } }} />);
+    expect(screen.getByText(/applying this preview will not remove them yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/removals are withheld/i)).toBeInTheDocument();
+    expect(await screen.findByText('example@example.test')).toBeInTheDocument();
+  });
+
+  it('pages through missing enrolments', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const page = Number(new URL(String(input), 'http://localhost').searchParams.get('page'));
+      return response({ status: 'allowed', page, limit: 10, total: 11,
+        rows: [{ enrolment_id: page, email: `person${page}@example.test`, first_name: 'Example', last_name: 'Person',
+          course_code: 'COURSE-1', role: 'student', status: 'active' }] });
+    }));
+    const user = userEvent.setup();
+    render(<RemovalPreview summary={{ ...summary, snapshot_preview: { status: 'allowed', total: 11 } }} />);
+    expect(await screen.findByText('person1@example.test')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next unmatched enrolments page' }));
+    expect(await screen.findByText('person2@example.test')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next unmatched enrolments page' })).toBeDisabled();
+  });
 
   it('shows conflicting rows in the review without requesting a choice', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

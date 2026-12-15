@@ -13,6 +13,22 @@ export interface ImportSummary {
   applied_at: string | null;
   total: number;
   counts: Record<ImportAction, number>;
+  snapshot_preview: { status: 'allowed' | 'withheld' | 'empty'; total: number } | null;
+}
+
+export interface RemovalPage {
+  status: 'allowed' | 'withheld' | 'empty' | 'unavailable';
+  page: number;
+  limit: number;
+  total: number;
+  rows: Array<{
+    enrolment_id: number | string; email: string; first_name: string; last_name: string;
+    course_code: string; role: string; status: string;
+  }>;
+}
+
+export function getRemovals(id: number, page: number, signal: AbortSignal): Promise<RemovalPage> {
+  return request<RemovalPage>(`/api/imports/${id}/removals?page=${page}&limit=10`, { signal });
 }
 
 export interface ValidationError {

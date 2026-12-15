@@ -179,6 +179,25 @@ CREATE TABLE IF NOT EXISTS import_conflict_resolutions (
         REFERENCES import_rows (import_job_id, line_number) ON DELETE CASCADE
 );
 
+-- Snapshot candidates are saved with the preview so later database changes
+-- cannot silently change what the user was shown.
+CREATE TABLE IF NOT EXISTS import_snapshot_previews (
+    import_job_id BIGINT PRIMARY KEY REFERENCES import_jobs (id) ON DELETE CASCADE,
+    disposition TEXT NOT NULL CHECK (disposition IN ('allowed', 'withheld', 'empty'))
+);
+
+CREATE TABLE IF NOT EXISTS import_snapshot_removals (
+    import_job_id BIGINT NOT NULL REFERENCES import_snapshot_previews (import_job_id) ON DELETE CASCADE,
+    enrolment_id BIGINT NOT NULL,
+    email TEXT NOT NULL,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    course_code TEXT NOT NULL,
+    role TEXT NOT NULL,
+    status TEXT NOT NULL,
+    PRIMARY KEY (import_job_id, enrolment_id)
+);
+
 -- ============================================================
 -- Synchronisation control
 -- ============================================================

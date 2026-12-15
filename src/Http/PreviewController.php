@@ -101,6 +101,30 @@ final readonly class PreviewController
         }
     }
 
+    /** @param array<string, string> $args */
+    public function removals(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $id = $this->positiveInt($args['id'] ?? null, PHP_INT_MAX);
+        $query = $request->getQueryParams();
+        $page = $this->positiveInt($query['page'] ?? '1', 1000000);
+        $limit = $this->positiveInt($query['limit'] ?? '10', 10);
+        if ($id === null || $page === null || $limit === null) {
+            return JsonResponse::create(['error' => 'Invalid import ID or pagination.'], 400);
+        }
+        try {
+            $repository = new PreviewRepository(($this->connectionFactory)());
+            if (!$repository->exists($id)) {
+                return JsonResponse::create(['error' => 'Import not found.'], 404);
+            }
+            return JsonResponse::create($repository->removals($id, $page, $limit));
+        } catch (Throwable) {
+            return JsonResponse::create(['error' => 'Could not read removal preview.'], 500);
+        }
+    }
+
     private function positiveInt(mixed $value, int $maximum): ?int
     {
         if (!is_string($value) && !is_int($value)) {

@@ -114,6 +114,81 @@ final class HttpPreviewTest extends TestCase
         self::assertSame([5, 10], array_column($rejectedSkips['rows'], 'line'));
     }
 
+    public function testSnapshotPreviewListsMissingEnrolmentsAndWithholdsUnsafeRemovals(): void
+    {
+        $person = $this->connection->query(
+            "INSERT INTO people (email, first_name, last_name, source_updated_at)
+             VALUES ('snapshot@example.test', 'Example', 'Person', '2026-01-01T00:00:00Z') RETURNING id"
+        )->fetchColumn();
+        for ($i = 1; $i <= 12; $i++) {
+            $course = $this->connection->query(
+                "INSERT INTO courses (course_code) VALUES ('SNAP-" . $i . "') RETURNING id"
+            )->fetchColumn();
+            $statement = $this->connection->prepare(
+                "INSERT INTO enrolments (person_id, course_id, role, status, starts_at, ends_at, source_updated_at)
+                 VALUES (?, ?, 'student', 'active', '2026-01-01T00:00:00Z',
+                    '2026-12-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            );
+            $statement->execute([$person, $course]);
+        }
+        $header = "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n";
+        $row = "snapshot@example.test,Example,Person,SNAP-1,student,2026-01-01T12:00:00,"
+            . "2026-12-01T12:00:00,active,2026-01-02T12:00:00\n";
+        $path = tempnam(sys_get_temp_dir(), 'snapshot_test_');
+        self::assertNotFalse($path);
+        try {
+            file_put_contents($path, $header . $row);
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview');
+            $upload = new UploadedFile($path, 'snapshot.csv', 'text/csv', filesize($path));
+            $preview = $this->app()->handle($request->withUploadedFiles(['file' => $upload]));
+            self::assertSame(201, $preview->getStatusCode());
+            $id = $this->json($preview)['id'];
+            $summary = $this->json($this->get('/api/imports/' . $id));
+            self::assertSame(['status' => 'allowed', 'total' => 11], $summary['snapshot_preview']);
+            $first = $this->json($this->get('/api/imports/' . $id . '/removals'));
+            $second = $this->json($this->get('/api/imports/' . $id . '/removals', ['page' => '2']));
+            self::assertCount(10, $first['rows']);
+            self::assertCount(1, $second['rows']);
+            self::assertSame('SNAP-12', $second['rows'][0]['course_code']);
+            self::assertSame(12, $this->tableCount('enrolments'));
+            self::assertSame(400, $this->get('/api/imports/' . $id . '/removals', ['limit' => '11'])->getStatusCode());
+            $this->connection->exec("UPDATE enrolments SET role = 'teacher' WHERE id = "
+                . (int) $second['rows'][0]['enrolment_id']);
+            $saved = $this->json($this->get('/api/imports/' . $id . '/removals', ['page' => '2']));
+            self::assertSame('student', $saved['rows'][0]['role']);
+
+            file_put_contents($path, $header . $row . "invalid,A,B,X,student,2026-01-01T12:00:00,"
+                . "2026-12-01T12:00:00,active,2026-01-01T12:00:00\n");
+            clearstatcache(true, $path);
+            $upload = new UploadedFile($path, 'invalid.csv', 'text/csv', filesize($path));
+            $invalid = $this->app()->handle($request->withUploadedFiles(['file' => $upload]));
+            self::assertSame(201, $invalid->getStatusCode());
+            $invalidId = $this->json($invalid)['id'];
+            $invalidSummary = $this->json($this->get('/api/imports/' . $invalidId));
+            self::assertSame(['status' => 'withheld', 'total' => 11], $invalidSummary['snapshot_preview']);
+
+            $staleRow = str_replace('2026-01-02T12:00:00', '2025-12-01T12:00:00', $row);
+            file_put_contents($path, $header . $staleRow);
+            clearstatcache(true, $path);
+            $upload = new UploadedFile($path, 'stale.csv', 'text/csv', filesize($path));
+            $stale = $this->app()->handle($request->withUploadedFiles(['file' => $upload]));
+            self::assertSame(201, $stale->getStatusCode());
+            $staleSummary = $this->json($this->get('/api/imports/' . $this->json($stale)['id']));
+            self::assertSame(['status' => 'withheld', 'total' => 11], $staleSummary['snapshot_preview']);
+
+            file_put_contents($path, $header);
+            clearstatcache(true, $path);
+            $upload = new UploadedFile($path, 'empty.csv', 'text/csv', filesize($path));
+            $empty = $this->app()->handle($request->withUploadedFiles(['file' => $upload]));
+            self::assertSame(201, $empty->getStatusCode());
+            $emptySummary = $this->json($this->get('/api/imports/' . $this->json($empty)['id']));
+            self::assertSame(['status' => 'empty', 'total' => 12], $emptySummary['snapshot_preview']);
+            self::assertSame(12, $this->tableCount('enrolments'));
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testRejectsMissingOversizedAndMalformedUploadsWithoutJobs(): void
     {
         $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview');

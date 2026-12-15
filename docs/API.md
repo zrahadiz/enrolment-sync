@@ -30,6 +30,8 @@ The summary includes status, base revision, timestamps, total rows and action co
 
 Preview rows can contain personal data. The default Compose port is bound to the local host; do not expose this unauthenticated API publicly.
 
+`GET /api/imports/{id}/removals?page=1&limit=10` lists existing enrolments with no matching validated record, captured when the preview was created. An invalid input row might correspond to an unmatched enrolment. Pages contain at most 10 rows. The status is `allowed`, `withheld`, `empty`, or `unavailable` for an older preview. The summary includes `snapshot_preview` with the status and total, or null for older previews. These candidates are informational at this milestone: apply does not remove them. CLI dry runs do not yet show this list.
+
 ## Apply a preview
 
 All rows in a role-conflict group remain conflicts and are excluded from apply. Previews containing selections made by the former conflict-resolution workflow are marked outdated and must be recreated.

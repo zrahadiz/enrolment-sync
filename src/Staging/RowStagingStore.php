@@ -303,6 +303,22 @@ final class RowStagingStore
         } while ($count === self::ROW_PAGE_SIZE);
     }
 
+    /** @return Generator<int, array{action: mixed, reason: mixed}> */
+    public function classifications(): Generator
+    {
+        if (!$this->diffed) {
+            throw new RuntimeException('Snapshot safety requires a completed database diff.');
+        }
+        $statement = $this->connection()->prepare(
+            'SELECT DISTINCT action, reason FROM import_rows WHERE import_job_id = ?'
+        );
+        $statement->execute([$this->jobId]);
+        while (($row = $statement->fetch(PDO::FETCH_ASSOC)) !== false) {
+            yield ['action' => $row['action'], 'reason' => $row['reason']];
+        }
+        $statement->closeCursor();
+    }
+
     public function close(): void
     {
         $this->pending = [];

@@ -33,6 +33,8 @@ final class SchemaManagerTest extends DatabaseTestCase
                 'import_conflict_resolutions',
                 'import_jobs',
                 'import_rows',
+                'import_snapshot_previews',
+                'import_snapshot_removals',
                 'people',
                 'sync_state',
             ],

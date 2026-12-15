@@ -94,6 +94,9 @@ final readonly class ImportRunner
 
             $store->classifyFileRows();
             (new DatabaseDiffService())->classify($store, new EnrolmentSnapshotReader($this->connection));
+            if ($jobId !== null) {
+                (new SnapshotPreviewBuilder($this->connection))->build($jobId, $store);
+            }
             if ($dryRun) {
                 $this->connection->rollBack();
             } else {
