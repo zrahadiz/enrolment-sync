@@ -143,3 +143,9 @@ Codex assisted with restyling the existing interface using a Swiss editorial vis
 After the developer confirmed the challenge requires every row in a role-conflict group to remain a conflict, Codex assisted with removing interactive selection and protecting older previews that contain saved selections.
 
 The first lint run found an overlong line in the new integration test; it was reformatted before rerunning lint.
+
+## Snapshot synchronization foundation
+
+Codex assisted with a first-stage removal safety policy and its tests after the developer approved snapshot synchronization. This foundation is not yet connected to preview or apply.
+
+The first lint run flagged the formatting of a multiline loop in the new unit test; it was rewritten before lint was rerun.

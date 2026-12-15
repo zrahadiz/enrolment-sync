@@ -76,6 +76,8 @@ Validation happens before file-wide checks; invalid rows do not participate. Whe
 
 Retain existing enrolments that are absent from the imported file while the file's scope and missing-record behaviour are clarified. This does not establish compliance with the brief's statement that the file is the source of truth. Ask the challenge owner how to scope a snapshot, handle invalid rows, and represent absent-record changes in the preview before treating this requirement as resolved.
 
+The developer has since approved a complete-snapshot direction: propose removal of absent enrolments, withhold removals when the file has invalid, conflicting or stale rows, and handle a header-only snapshot with additional confirmation. Rows classified as duplicate_in_file alone do not prevent removals. This policy is under implementation; until preview and apply are connected, the current application still retains absent enrolments. A row-level timestamp cannot establish the age of an omission, so an old snapshot may remain undetectable.
+
 ## DEC-026: Database diff timestamps and shared names
 
 **Status:** Accepted
