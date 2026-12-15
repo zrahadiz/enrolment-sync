@@ -113,3 +113,7 @@ The first lint run flagged one overlong test line; it was reformatted before rer
 ## Preview-row loading refactor
 
 Codex assisted with separating preview-row requests, filtering, pagination and retry state into a React hook. An interaction test checks that changing the filter aborts the previous in-flight request.
+
+## Upload interaction refactor
+
+Codex assisted with moving file-input and drag-and-drop interactions into the upload panel while keeping file-size validation in the application. Tests cover dropped files and the size limit.

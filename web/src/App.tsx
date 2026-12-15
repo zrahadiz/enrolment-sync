@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import type { ChangeEvent, DragEvent, FormEvent } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { ApiError, applyPreview, createPreview, getSummary } from './api';
 import type { ApplyResult, ImportSummary } from './api';
 import { ApplyPanel } from './components/ApplyPanel';
@@ -10,7 +10,6 @@ import { usePreviewRows } from './usePreviewRows';
 
 function App() {
   const [file, setFile] = useState<File | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [summary, setSummary] = useState<ImportSummary | null>(null);
@@ -19,7 +18,6 @@ function App() {
   const [applyError, setApplyError] = useState('');
   const [outdated, setOutdated] = useState(false);
   const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const {
     filter, page, pageData, rowsLoading, rowsError,
     prepareForPreview, clearRows, changeFilter, changePage, retryRows,
@@ -33,18 +31,6 @@ function App() {
       return;
     }
     setFile(next);
-  }
-
-  function onDrop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setDragging(false);
-    if (!uploading) chooseFile(event.dataTransfer.files.item(0));
-  }
-
-  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.item(0) ?? null;
-    event.target.value = '';
-    chooseFile(selected);
   }
 
   async function buildPreview() {
@@ -106,7 +92,6 @@ function App() {
     setConfirming(false);
     setOutdated(false);
     setApplyResult(null);
-    if (inputRef.current) inputRef.current.value = '';
   }
 
   return (
@@ -141,8 +126,8 @@ function App() {
 
         {!summary ? (
           <UploadPanel
-            file={file} dragging={dragging} setDragging={setDragging} uploading={uploading} uploadError={uploadError}
-            inputRef={inputRef} onFileChange={onFileChange} onDrop={onDrop} onPreview={onPreview}
+            file={file} uploading={uploading} uploadError={uploadError}
+            onChooseFile={chooseFile} onPreview={onPreview}
           />
         ) : (
           <section className="preview-section" aria-labelledby="preview-title">

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -37,6 +37,42 @@ function response(value: unknown, status = 200): Response {
 
 describe('import preview', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('accepts a dropped file and sends it for preview', async () => {
+    const file = new File(['csv'], 'dropped.csv', { type: 'text/csv' });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const uploaded = (init?.body as FormData).get('file');
+      expect(uploaded).toBeInstanceOf(File);
+      expect((uploaded as File).name).toBe('dropped.csv');
+      return response({ error: 'Test response.' }, 422);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App />);
+    const dropzone = screen.getByText('Choose a CSV file or drag it here').closest('label');
+    if (!dropzone) throw new Error('Upload dropzone was not found.');
+
+    fireEvent.dragOver(dropzone);
+    expect(dropzone).toHaveClass('dragging');
+    fireEvent.drop(dropzone, { dataTransfer: { files: { item: () => file } } });
+    expect(dropzone).not.toHaveClass('dragging');
+    expect(screen.getByText('dropped.csv')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Test response.');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an oversized dropped file before preview', () => {
+    const file = new File(['csv'], 'large.csv', { type: 'text/csv' });
+    Object.defineProperty(file, 'size', { value: 100 * 1024 * 1024 + 1 });
+    render(<App />);
+    const dropzone = screen.getByText('Choose a CSV file or drag it here').closest('label');
+    if (!dropzone) throw new Error('Upload dropzone was not found.');
+
+    fireEvent.drop(dropzone, { dataTransfer: { files: { item: () => file } } });
+    expect(screen.getByRole('alert')).toHaveTextContent('The file must be 100 MiB or smaller.');
+    expect(screen.getByRole('button', { name: 'Preview import' })).toBeDisabled();
+  });
 
   it('uploads a file, displays the preview, filters and pages through results', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -1,21 +1,32 @@
-import type { ChangeEvent, Dispatch, DragEvent, FormEvent, RefObject, SetStateAction } from 'react';
+import { useState } from 'react';
+import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { ArrowIcon, FileIcon, Icon, UploadIcon } from './Icons';
 
 interface UploadPanelProps {
   file: File | null;
-  dragging: boolean;
-  setDragging: Dispatch<SetStateAction<boolean>>;
   uploading: boolean;
   uploadError: string;
-  inputRef: RefObject<HTMLInputElement | null>;
-  onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  onDrop: (event: DragEvent<HTMLLabelElement>) => void;
+  onChooseFile: (file: File | null) => void;
   onPreview: (event: FormEvent<HTMLFormElement>) => void;
 }
 
 export function UploadPanel({
-  file, dragging, setDragging, uploading, uploadError, inputRef, onFileChange, onDrop, onPreview,
+  file, uploading, uploadError, onChooseFile, onPreview,
 }: UploadPanelProps) {
+  const [dragging, setDragging] = useState(false);
+
+  function onDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (!uploading) onChooseFile(event.dataTransfer.files.item(0));
+  }
+
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.item(0) ?? null;
+    event.target.value = '';
+    onChooseFile(selected);
+  }
+
   return (
     <section className="upload-layout" aria-labelledby="upload-title">
       <div className="upload-card panel">
@@ -26,7 +37,7 @@ export function UploadPanel({
           <label className={`dropzone ${dragging ? 'dragging' : ''} ${file ? 'has-file' : ''}`}
             onDragOver={(event) => { event.preventDefault(); if (!uploading) setDragging(true); }}
             onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-            <input ref={inputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} disabled={uploading} />
+            <input type="file" accept=".csv,text/csv" onChange={onFileChange} disabled={uploading} />
             <span className="upload-symbol">{file ? <FileIcon /> : <UploadIcon />}</span>
             <strong>{file ? file.name : 'Choose a CSV file or drag it here'}</strong>
             <span>{file ? `${(file.size / 1024).toFixed(1)} KB · Ready to preview` : 'We’ll check your file before anything is applied.'}</span>
