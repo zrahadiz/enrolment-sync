@@ -75,3 +75,19 @@ PHPStan reported the initial upload loop's repeated EOF check as always true. Th
 ## Phase 7C: HTTP apply and reject export
 
 Codex assisted with connecting the transactional apply service to HTTP and with the bounded reject CSV exporter and tests. The developer chose to include all skipped and conflicted rows and to preserve invalid field bytes using base64 with column positions.
+
+## Phase 8A: Frontend preview
+
+Codex assisted with the React and TypeScript setup, CSV upload and paginated preview interface, API integration, and frontend tests. Apply and reject download controls are reserved for a later milestone.
+
+## Phase 8B: Frontend apply and results
+
+Codex assisted with the apply confirmation and result states, outdated-preview recovery, reject download link, and frontend workflow tests.
+
+The developer reported that the running page did not show the new apply controls. Codex confirmed that Vite was serving an older transformed module despite the updated source, and enabled file polling for the Windows-to-container development setup.
+
+## Phase 9A: Setup and documentation
+
+Codex assisted with making first-start dependency and schema setup explicit, documenting local use and the isolated test database, and checking the startup workflow.
+
+In a fresh Windows-mounted checkout, Vitest workers timed out twice before running tests; both fork and thread worker modes were affected. The same frontend tests passed in a container-local copy. Codex moved frontend dependencies to a Docker volume to reduce dependency access through the Windows mount, and verified the setup again.

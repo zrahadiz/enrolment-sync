@@ -44,16 +44,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["php", "-S", "0.0.0.0:8080", "-t", "public", "public/index.php"]
+    command:
+      - sh
+      - -c
+      - >-
+        if [ ! -f vendor/autoload.php ]; then composer install --no-interaction --prefer-dist; fi
+        && php bin/sync create-schema
+        && exec php -S 0.0.0.0:8080 -t public public/index.php
 
   web:
     image: node:22
     working_dir: /app/web
     volumes:
       - ./:/app
+      - web_modules:/app/web/node_modules
     ports:
       - "127.0.0.1:${WEB_PORT:-5173}:5173"
-    command: ["sleep", "infinity"]
+    depends_on:
+      - api
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
 
 volumes:
   dbdata:
+  web_modules:

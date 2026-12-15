@@ -1,0 +1,192 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import App from './App';
+
+const summary = {
+  id: 42,
+  filename: 'students.csv',
+  status: 'previewed',
+  base_revision: 0,
+  created_at: '2026-01-01T00:00:00Z',
+  applied_at: null,
+  total: 12,
+  counts: { create: 10, update: 0, unchanged: 0, skip: 2, conflict: 0 },
+};
+
+const row = {
+  line: 1,
+  action: 'create',
+  reason: 'ok',
+  email: 'student@example.com',
+  first_name: 'Alex',
+  last_name: 'Smith',
+  course_code: 'COURSE-1',
+  role: 'student',
+  status: 'active',
+  starts_at: '2026-01-01T00:00:00Z',
+  ends_at: '2026-12-01T00:00:00Z',
+  source_updated_at: '2025-12-01T00:00:00Z',
+  validation_errors: [],
+  change_details: { enrolment: { before: null, after: { role: 'student', status: 'active' } } },
+};
+
+function response(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+describe('import preview', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uploads a file, displays the preview, filters and pages through results', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/imports/preview') {
+        expect(init?.method).toBe('POST');
+        expect(init?.body).toBeInstanceOf(FormData);
+        return response({ id: 42, status: 'previewed' }, 201);
+      }
+      if (url.pathname === '/api/imports/42') return response(summary);
+      const filter = url.searchParams.get('action');
+      const page = Number(url.searchParams.get('page'));
+      if (filter === 'skip') {
+        return response({
+          id: 42, page, limit: 10, total: 2,
+          rows: [{ ...row, line: 5, action: 'skip', reason: 'invalid_email', email: null,
+            first_name: null, last_name: null, course_code: null, role: null,
+            validation_errors: [{ field: 'email', reason: 'invalid_email', message: 'Email address is invalid.' }],
+            change_details: {} }],
+        });
+      }
+      return response({ id: 42, page, limit: 10, total: 12, rows: [{ ...row, line: page === 1 ? 1 : 11 }] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App />);
+
+    const button = screen.getByRole('button', { name: /preview import/i });
+    expect(button).toBeDisabled();
+    await user.upload(screen.getByLabelText(/choose a csv file or drag it here/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(await screen.findByRole('heading', { name: /review your import/i })).toBeInTheDocument();
+    expect(await screen.findByText('student@example.com')).toBeInTheDocument();
+    await user.click(screen.getByText('View details'));
+    expect(screen.getByText('Enrolment')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(screen.getByText('Page 2 of 2')).toBeInTheDocument());
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('page=2'))).toBe(true);
+
+    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    expect(await screen.findByText('Invalid email address')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    await user.click(within(table).getByText('View details'));
+    expect(within(table).getByText(/Email address is invalid/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('action=skip'))).toBe(true);
+  });
+
+  it('shows an API error without entering the preview', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: 'CSV header is missing required columns.' }, 422)));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file or drag it here/i), new File(['bad'], 'bad.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: /preview import/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('CSV header is missing required columns.');
+    expect(screen.queryByRole('heading', { name: /review your import/i })).not.toBeInTheDocument();
+  });
+
+  it('confirms before applying and keeps the result while filtering', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.pathname.endsWith('/apply')) {
+        expect(init?.method).toBe('POST');
+        expect(init?.headers).toEqual({ 'Content-Type': 'application/json' });
+        return response({ status: 'applied', revision: 1, domain_changed: true, already_applied: false });
+      }
+      if (url.pathname.endsWith('/rows')) return response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+      return response(summary);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    expect(screen.getByRole('link', { name: 'Download rejects.csv' })).toHaveAttribute('href', '/api/imports/42/rejects.csv');
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/apply'))).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Confirm apply' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByRole('heading', { name: 'Import complete' })).toBeInTheDocument();
+    expect(screen.getByText(/Eligible changes have been applied/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    expect(screen.getByRole('heading', { name: 'Import complete' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply import' })).not.toBeInTheDocument();
+  });
+
+  it('recovers from an outdated preview by making a fresh preview', async () => {
+    let previewCount = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname.endsWith('/preview')) return response({ id: ++previewCount === 1 ? 42 : 43 }, 201);
+      if (url.pathname.endsWith('/apply')) return response({ status: 'outdated', error: 'Preview is outdated.' }, 409);
+      if (url.pathname.endsWith('/rows')) return response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+      return response({ ...summary, id: Number(url.pathname.split('/').pop()) });
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No changes from this preview were applied');
+    await user.selectOptions(screen.getByLabelText('Show'), 'skip');
+    expect(screen.getByRole('alert')).toHaveTextContent('outdated');
+    await user.click(screen.getByRole('button', { name: 'Create fresh preview' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Download rejects.csv' })).toHaveAttribute('href', '/api/imports/43/rejects.csv'));
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeInTheDocument();
+  });
+
+  it('shows an already-applied response without claiming additional changes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.endsWith('/apply')) return response({ status: 'applied', revision: 1, domain_changed: false, already_applied: true });
+      if (url.includes('/rows?')) return response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+      return response(summary);
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByText('This preview was already applied')).toBeInTheDocument();
+    expect(screen.getByText(/No additional changes were made/)).toBeInTheDocument();
+  });
+
+  it('does not mistake other 409 errors for an outdated preview', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.endsWith('/apply')) return response({ error: 'Import does not have an applicable preview.' }, 409);
+      if (url.includes('/rows?')) return response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+      return response(summary);
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    await screen.findByRole('heading', { name: 'Review your import' });
+    await user.click(screen.getByRole('button', { name: 'Apply import' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Import does not have an applicable preview.');
+    expect(screen.queryByRole('button', { name: 'Create fresh preview' })).not.toBeInTheDocument();
+  });
+});
