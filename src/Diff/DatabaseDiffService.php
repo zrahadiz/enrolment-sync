@@ -8,14 +8,20 @@ use App\Database\EnrolmentSnapshotReader;
 use App\Domain\NormalisedEnrolment;
 use App\Staging\RowStagingStore;
 use DateTimeImmutable;
-use DateTimeZone;
 use RuntimeException;
 use Throwable;
 
 final readonly class DatabaseDiffService
 {
-    public function __construct(private EnrolmentDiffCalculator $calculator = new EnrolmentDiffCalculator())
-    {
+    private const LOOKUP_BATCH_ROWS = 10;
+    private const LOOKUP_BATCH_BYTES = 262144;
+    private const WRITE_BATCH_ROWS = 200;
+    private const WRITE_BATCH_BYTES = 2097152;
+
+    public function __construct(
+        private EnrolmentDiffCalculator $calculator = new EnrolmentDiffCalculator(),
+        private DiffResultAssembler $assembler = new DiffResultAssembler(),
+    ) {
     }
 
     public function classify(RowStagingStore $store, EnrolmentSnapshotReader $snapshot): void
@@ -51,7 +57,10 @@ final readonly class DatabaseDiffService
             }
             $incoming = $this->enrolment($row);
             $size = strlen($incoming->email) + strlen($incoming->courseCode);
-            if ($batch !== [] && (count($batch) >= 10 || $bytes + $size > 262144)) {
+            if (
+                $batch !== []
+                && (count($batch) >= self::LOOKUP_BATCH_ROWS || $bytes + $size > self::LOOKUP_BATCH_BYTES)
+            ) {
                 $this->processBatch($workspace, $snapshot, $batch);
                 $batch = [];
                 $bytes = 0;
@@ -68,16 +77,16 @@ final readonly class DatabaseDiffService
         $updates = [];
         $bytes = 0;
         foreach ($workspace->rows() as $row) {
-            $update = $this->finalise($row);
+            $update = $this->assembler->assemble($row);
             $size = strlen(json_encode($update['details'], JSON_THROW_ON_ERROR));
-            if ($updates !== [] && $bytes + $size > 2097152) {
+            if ($updates !== [] && $bytes + $size > self::WRITE_BATCH_BYTES) {
                 $store->writeDiffs($updates);
                 $updates = [];
                 $bytes = 0;
             }
             $updates[] = $update;
             $bytes += $size;
-            if (count($updates) === 200) {
+            if (count($updates) === self::WRITE_BATCH_ROWS) {
                 $store->writeDiffs($updates);
                 $updates = [];
                 $bytes = 0;
@@ -105,55 +114,6 @@ final readonly class DatabaseDiffService
         }
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array{line: int, action: string, reason: string, details: array<string, mixed>}
-     */
-    private function finalise(array $row): array
-    {
-        if (!is_string($row['details']) || !is_string($row['action']) || !is_string($row['reason'])) {
-            throw new RuntimeException('Diff workspace contains invalid data.');
-        }
-        $details = json_decode($row['details'], true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($details)) {
-            throw new RuntimeException('Diff workspace contains invalid details.');
-        }
-        $action = $row['action'];
-        if ($action !== 'skip' && $row['person_line'] !== null) {
-            if (!is_string($row['before_json']) || !is_string($row['source_updated_at'])) {
-                throw new RuntimeException('Diff workspace contains invalid person data.');
-            }
-            $before = json_decode($row['before_json'], true, 512, JSON_THROW_ON_ERROR);
-            if ($before !== null && !is_array($before)) {
-                throw new RuntimeException('Diff workspace contains invalid person data.');
-            }
-            $after = [
-                'first_name' => $row['first_name'],
-                'last_name' => $row['last_name'],
-                'source_updated_at' => $row['source_updated_at'],
-            ];
-            if ($before !== null) {
-                if (!isset($before['source_updated_at']) || !is_string($before['source_updated_at'])) {
-                    throw new RuntimeException('Diff workspace contains invalid person timestamp.');
-                }
-                $before['source_updated_at'] = $this->utc($before['source_updated_at']);
-            }
-            if ($before === null || $after['source_updated_at'] > $before['source_updated_at']) {
-                $details['person'] = [
-                    'before' => $before,
-                    'after' => $after,
-                    'owner_line' => (int) $row['person_line'],
-                    'affects_all_enrolments' => true,
-                ];
-                if ($action === 'unchanged') {
-                    $action = 'update';
-                }
-            }
-        }
-
-        return ['line' => (int) $row['line'], 'action' => $action, 'reason' => $row['reason'], 'details' => $details];
-    }
-
     /** @param array<string, mixed> $row */
     private function enrolment(array $row): NormalisedEnrolment
     {
@@ -175,10 +135,5 @@ final readonly class DatabaseDiffService
             $row['status'],
             new DateTimeImmutable($row['source_updated_at']),
         );
-    }
-
-    private function utc(string $value): string
-    {
-        return (new DateTimeImmutable($value))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP');
     }
 }

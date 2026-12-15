@@ -42,7 +42,7 @@ Codex assisted with the staging design and implementation. The developer approve
 
 Codex assisted with the SQL classification and tests. The developer approved giving role conflicts precedence over duplicates when both apply to the same email and course.
 
-## Phase 5C: Snapshot lookup (in progress)
+## Phase 5C: Snapshot lookup
 
 Codex assisted with the bounded PostgreSQL snapshot reader and database diff implementation. The developer chose the equal-timestamp reason and restricted shared-name candidates to eligible rows. Tests include an injected staged-write failure to check rollback and a separate-connection snapshot check.
 
@@ -91,3 +91,21 @@ The developer reported that the running page did not show the new apply controls
 Codex assisted with making first-start dependency and schema setup explicit, documenting local use and the isolated test database, and checking the startup workflow.
 
 In a fresh Windows-mounted checkout, Vitest workers timed out twice before running tests; both fork and thread worker modes were affected. The same frontend tests passed in a container-local copy. Codex moved frontend dependencies to a Docker volume to reduce dependency access through the Windows mount, and verified the setup again.
+
+## Phase 9B: Acceptance review
+
+Codex assisted with a browser-to-database acceptance check using synthetic data in a separate local Compose project, documented the existing empty-file and retention behaviour, and added an integration test for empty and header-only imports. The source-of-truth behaviour remains provisional pending clarification from the challenge owner.
+
+## Frontend maintainability refactor
+
+Codex assisted with separating the upload, apply and preview display into React components while keeping the import workflow state in the application. A test was added for retrying a failed preview-row request.
+
+## Staging maintainability refactor
+
+Codex assisted with extracting file-wide classification from the staging coordinator and naming existing batch and pagination limits. An integration test verifies that classification remains inside the caller's transaction.
+
+## Diff maintainability refactor
+
+Codex assisted with separating shared-person result assembly from database diff orchestration, naming existing batch limits, and adding focused tests for timestamp, skip and malformed-data cases.
+
+The first lint run flagged one overlong test line; it was reformatted before rerunning lint.

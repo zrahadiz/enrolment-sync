@@ -41,6 +41,8 @@ Email and names are normalized. Records are classified as create, update, unchan
 
 **Current limitation:** enrolments absent from a file are retained. This is provisional: the file's scope and the treatment of absent records need clarification before the brief's source-of-truth requirement can be considered resolved. See [DECISIONS.md](DECISIONS.md) for this and other tradeoffs.
 
+An empty file is rejected. A valid header-only file has zero results and does not change enrolments; this follows the provisional absent-enrolment policy. Preview jobs and staged rows remain in the database, and no automatic retention cleanup is currently provided. Temporary files are normally removed, but abrupt termination can leave orphaned files; see DEC-031 before operating on real data.
+
 ## CLI
 
 Paths passed to the CLI are inside the API container; the repository is mounted at `/app`. A dry run does not modify PostgreSQL:

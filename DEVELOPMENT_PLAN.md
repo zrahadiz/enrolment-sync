@@ -1,5 +1,7 @@
 # Enrolment Sync — development handover and roadmap
 
+> **Current checkpoint:** The import core, CLI, API, frontend, and fresh-start setup have been implemented. The sections below preserve the earlier roadmap and historical assumptions; they are not a current task checklist. The absent-enrolment policy in DEC-025 remains provisional and may require implementation changes after the challenge owner clarifies the source-of-truth requirement. Preview retention and cleanup also require an operational policy. See DECISIONS.md and README.md for current behaviour.
+
 ## 1. Purpose and authority
 Build a SIS CSV enrolment synchronisation application for a developer coding challenge. The application must provide a web UI, CLI and small HTTP API using one shared PHP import core. Workflow: upload/read → parse → validate → preview diff → apply. The developer must understand and defend the implementation in a live walkthrough. AI assistance is allowed but must be honestly documented.
 

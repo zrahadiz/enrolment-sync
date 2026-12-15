@@ -69,6 +69,35 @@ final class RowStagingStoreTest extends DatabaseTestCase
         }
     }
 
+    public function testClassificationRespectsCallerTransaction(): void
+    {
+        $jobId = (new ImportJobRepository($this->connection))->create('transaction.csv', str_repeat('f', 64));
+        $store = RowStagingStore::persistent($this->connection, $jobId);
+        try {
+            $validator = new RowValidator();
+            foreach ([1, 2] as $line) {
+                $row = $this->classificationRow($line, 'same@example.com', 'student', '2026-06-01T12:00:00');
+                $store->append($row, $validator->validate($row));
+            }
+            $store->flush();
+            $this->connection->exec('SAVEPOINT before_classification');
+
+            $store->classifyFileRows();
+            $rows = iterator_to_array($store->rows(), false);
+            self::assertSame('duplicate_in_file', $rows[1]['reason']);
+
+            $this->connection->exec('ROLLBACK TO SAVEPOINT before_classification');
+            $statement = $this->connection->prepare(
+                'SELECT COUNT(*) FROM import_rows WHERE import_job_id = ? AND action IS NOT NULL'
+            );
+            $statement->execute([$jobId]);
+            self::assertSame(0, (int) $statement->fetchColumn());
+            $this->connection->exec('RELEASE SAVEPOINT before_classification');
+        } finally {
+            $store->close();
+        }
+    }
+
     public function testStagesRowsWithoutChangingDomainTables(): void
     {
         $before = [];

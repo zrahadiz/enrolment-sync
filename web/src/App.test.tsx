@@ -96,6 +96,29 @@ describe('import preview', () => {
     expect(screen.queryByRole('heading', { name: /review your import/i })).not.toBeInTheDocument();
   });
 
+  it('retries loading preview rows after a temporary API error', async () => {
+    let rowRequests = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.includes('/rows?')) {
+        rowRequests++;
+        return rowRequests === 1
+          ? response({ error: 'Could not load rows.' }, 500)
+          : response({ id: 42, page: 1, limit: 10, total: 1, rows: [row] });
+      }
+      return response(summary);
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load rows.');
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('student@example.com')).toBeInTheDocument();
+    expect(rowRequests).toBe(2);
+  });
+
   it('confirms before applying and keeps the result while filtering', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost');

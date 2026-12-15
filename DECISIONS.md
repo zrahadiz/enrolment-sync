@@ -1,3 +1,7 @@
+# Decisions
+
+This record starts at DEC-017; earlier planning did not leave numbered entries in the repository. The later entries below also capture relevant earlier working choices.
+
 ## DEC-017: Schema transaction ownership
 
 **Status:** Accepted
@@ -36,7 +40,7 @@ Blank and space/tab-only logical data records are retained with their original d
 
 **Status:** Accepted
 
-The reader defaults to a configurable maximum of 1,048,576 raw bytes per logical record. The count includes CSV syntax, embedded newlines, any terminating LF or CRLF, and a UTF-8 BOM when present in the header. The limit is checked during reading. An oversized record causes a file-level parsing failure identifying its logical record number; header errors use record 0. Unrecoverable parse failures must not result in partially applied enrolment changes. Phase 4 only reads records; the future import engine must enforce this guarantee and test it.
+The reader defaults to a configurable maximum of 1,048,576 raw bytes per logical record. The count includes CSV syntax, embedded newlines, any terminating LF or CRLF, and a UTF-8 BOM when present in the header. The limit is checked during reading. An oversized record causes a file-level parsing failure identifying its logical record number; header errors use record 0. Unrecoverable parse failures must not result in partially applied enrolment changes.
 
 ## DEC-021: Local timestamp parsing
 
@@ -58,7 +62,7 @@ The brief's fixed public reason list has no code for an invalid role, status or 
 
 Persistent preview rows use PostgreSQL staging tables. A CLI dry run uses a private temporary SQLite file for staging and must not write to PostgreSQL. The temporary file is removed on normal cleanup and best-effort object destruction; abnormal termination may leave a file and requires an operational cleanup strategy. SQLite is a temporary processing store, not a replacement for the PostgreSQL application database.
 
-Staged raw column names and values use a versioned, reversible base64 encoding inside JSON, preserving invalid UTF-8 and NUL bytes without placing them directly in PostgreSQL JSONB. Future reject export must decode the values and protect spreadsheet consumers. The staging representation preserves decoded CSV fields, not the original CSV quoting or line terminators.
+Staged raw column names and values use a versioned, reversible base64 encoding inside JSON, preserving invalid UTF-8 and NUL bytes without placing them directly in PostgreSQL JSONB. The reject export decodes the values and protects spreadsheet consumers as described in DEC-029. The staging representation preserves decoded CSV fields, not the original CSV quoting or line terminators.
 
 ## DEC-024: File conflict and duplicate precedence
 
@@ -90,7 +94,7 @@ Applying an already-applied preview returns an already-applied result without ch
 
 ## DEC-028: CLI result and exit status
 
-**Status:** Proposed for developer review
+**Status:** Accepted as the current working policy
 
 The CLI exits successfully after a completed preview or import even when individual rows are skipped or conflicted; those outcomes are reported per row. A missing file or processing failure returns a non-zero status. Missing required command values or an unsupported output format return status 2. Symfony Console handles other invalid options. JSON output contains only the required rows object on standard output; diagnostics go to standard error.
 
@@ -99,3 +103,27 @@ The CLI exits successfully after a completed preview or import even when individ
 **Status:** Accepted
 
 The reject download contains all skipped and conflicted rows, including duplicate and stale rows. Original input values are included; invalid UTF-8 or NUL-containing values are base64-encoded and identified by their 1-based input-column positions. Formula-like spreadsheet cells receive a leading apostrophe and their input positions are recorded separately so the original value can be recovered. Invalid input-header bytes are represented as base64 with a distinct header prefix. Blank records remain marked as blank without inventing input fields.
+
+## DEC-030: Empty and header-only files
+
+**Status:** Provisional working policy
+
+An empty file is invalid because it has no header. A file containing a valid header and no data records is accepted with zero row results. A dry run does not write to PostgreSQL; applying it records an import job but does not change enrolments or the domain revision. This follows the current provisional policy of retaining absent enrolments (DEC-025); the outcome must be revisited if an empty snapshot is supposed to remove or suspend existing enrolments.
+
+## DEC-031: Preview and temporary-file retention
+
+**Status:** Current implementation; retention requirements unresolved
+
+Preview jobs and their staged rows persist in PostgreSQL, including after apply or when outdated. There is no automatic expiry or cleanup command. This keeps results and reject exports available but can increase storage use and retain personal data. A deployment needs an agreed retention period and a safe cleanup process before handling real data.
+
+Temporary upload, staging and diff files are removed during normal cleanup. An abrupt process termination can leave files with the prefixes sync_upload_, sync_stage_ or sync_diff_ in the configured system temporary directory. Operators should remove only confirmed orphaned files when no import is using them, in accordance with their retention policy. Do not delete active temporary files or unrelated system files.
+
+## DEC-032: Identity, normalization and partial imports
+
+**Status:** Accepted working policy
+
+Normalized email identifies a person. A normalized email and course code identify an enrolment; role is an enrolment attribute rather than part of its database identity. Role changes between files are permitted when the incoming data is eligible and newer, while conflicting roles within one file are handled under DEC-024.
+
+Email is trimmed and lowercased. Course codes are trimmed and retain case. Names use Unicode NFC, collapse whitespace and retain case. Extra CSV columns are accepted and preserved for reject export but do not update domain fields.
+
+Invalid and conflicting rows are excluded while eligible rows can be applied together. A database failure rolls back domain writes in the apply transaction. This partial-import policy does not resolve how invalid rows should affect a full-snapshot interpretation of the file.

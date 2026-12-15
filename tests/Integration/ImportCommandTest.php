@@ -144,6 +144,43 @@ final class ImportCommandTest extends TestCase
         }
     }
 
+    public function testEmptyAndHeaderOnlyFilesPreserveExistingEnrolments(): void
+    {
+        $sample = dirname(__DIR__, 2) . '/sample/enrolments_sample.csv';
+        [$exit, , $stderr] = $this->runCli(['import', '--file', $sample, '--format=json']);
+        self::assertSame(0, $exit, $stderr);
+        $before = $this->state();
+
+        $path = tempnam(sys_get_temp_dir(), 'cli_empty_');
+        self::assertNotFalse($path);
+        try {
+            [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--format=json']);
+            self::assertSame(1, $exit);
+            self::assertSame('', $stdout);
+            self::assertStringContainsString('header is empty', $stderr);
+            self::assertSame($before, $this->state());
+
+            $header = 'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at';
+            file_put_contents($path, $header . "\n");
+            [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--dry-run', '--format=json']);
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame(['rows' => []], json_decode($stdout, true, 512, JSON_THROW_ON_ERROR));
+            self::assertSame($before, $this->state());
+
+            [$exit, $stdout, $stderr] = $this->runCli(['import', '--file', $path, '--format=json']);
+            self::assertSame(0, $exit, $stderr);
+            self::assertSame(['rows' => []], json_decode($stdout, true, 512, JSON_THROW_ON_ERROR));
+            $after = $this->state();
+            self::assertSame($before['people'], $after['people']);
+            self::assertSame($before['courses'], $after['courses']);
+            self::assertSame($before['enrolments'], $after['enrolments']);
+            self::assertSame($before['revision'], $after['revision']);
+            self::assertSame($before['import_jobs'] + 1, $after['import_jobs']);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testTextOutputAndDatabaseFailure(): void
     {
         $sample = dirname(__DIR__, 2) . '/sample/enrolments_sample.csv';
