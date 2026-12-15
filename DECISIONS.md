@@ -93,3 +93,9 @@ Applying an already-applied preview returns an already-applied result without ch
 **Status:** Proposed for developer review
 
 The CLI exits successfully after a completed preview or import even when individual rows are skipped or conflicted; those outcomes are reported per row. A missing file or processing failure returns a non-zero status. Missing required command values or an unsupported output format return status 2. Symfony Console handles other invalid options. JSON output contains only the required rows object on standard output; diagnostics go to standard error.
+
+## DEC-029: Reject CSV contents and byte recovery
+
+**Status:** Accepted
+
+The reject download contains all skipped and conflicted rows, including duplicate and stale rows. Original input values are included; invalid UTF-8 or NUL-containing values are base64-encoded and identified by their 1-based input-column positions. Formula-like spreadsheet cells receive a leading apostrophe and their input positions are recorded separately so the original value can be recovered. Invalid input-header bytes are represented as base64 with a distinct header prefix. Blank records remain marked as blank without inventing input fields.

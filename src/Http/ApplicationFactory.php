@@ -41,6 +41,8 @@ final class ApplicationFactory
         $app->post('/api/imports/preview', [$previews, 'create']);
         $app->get('/api/imports/{id:[0-9]+}', [$previews, 'show']);
         $app->get('/api/imports/{id:[0-9]+}/rows', [$previews, 'rows']);
+        $app->post('/api/imports/{id:[0-9]+}/apply', [new ApplyController($factory), 'apply']);
+        $app->get('/api/imports/{id:[0-9]+}/rejects.csv', [new RejectController($factory), 'download']);
 
         return $app;
     }

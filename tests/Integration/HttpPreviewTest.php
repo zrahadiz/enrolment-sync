@@ -8,6 +8,7 @@ use App\Database\ConnectionFactory;
 use App\Database\DatabaseConfig;
 use App\Database\SchemaManager;
 use App\Http\ApplicationFactory;
+use App\Staging\ImportJobRepository;
 use App\Http\UploadException;
 use App\Http\UploadPreviewService;
 use App\Import\ImportRunner;
@@ -181,6 +182,255 @@ final class HttpPreviewTest extends TestCase
         self::assertSame(400, $this->app()->handle($request)->getStatusCode());
     }
 
+    public function testApplyIsRepeatableAndOutdatedPreviewReturnsConflict(): void
+    {
+        $first = $this->samplePreview();
+        $second = $this->samplePreview();
+        $applied = $this->apply($first);
+        self::assertSame(200, $applied->getStatusCode());
+        $body = $this->json($applied);
+        self::assertSame('applied', $body['status']);
+        self::assertFalse($body['already_applied']);
+        self::assertTrue($body['domain_changed']);
+        self::assertSame(1, $body['revision']);
+        self::assertSame(32, $this->tableCount('enrolments'));
+
+        $repeat = $this->json($this->apply($first));
+        self::assertTrue($repeat['already_applied']);
+        self::assertFalse($repeat['domain_changed']);
+        self::assertSame(1, $repeat['revision']);
+        $outdated = $this->apply($second);
+        self::assertSame(409, $outdated->getStatusCode());
+        self::assertSame('outdated', $this->json($outdated)['status']);
+        self::assertSame('outdated', $this->json($this->get('/api/imports/' . $second))['status']);
+        self::assertSame(32, $this->tableCount('enrolments'));
+    }
+
+    public function testApplyAndRejectErrorsAreClear(): void
+    {
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/1/apply');
+        self::assertSame(415, $this->app()->handle($request)->getStatusCode());
+        $request = $request->withHeader('Content-Type', 'text/plain');
+        self::assertSame(415, $this->app()->handle($request)->getStatusCode());
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/999999999/apply')
+            ->withHeader('Content-Type', 'application/json; charset=UTF-8');
+        self::assertSame(404, $this->app()->handle($request)->getStatusCode());
+        self::assertSame(400, $this->apply(0)->getStatusCode());
+        self::assertSame(404, $this->apply(999999999)->getStatusCode());
+        self::assertSame(404, $this->get('/api/imports/999999999/rejects.csv')->getStatusCode());
+        $job = (new ImportJobRepository($this->connection))->create('pending.csv', str_repeat('a', 64));
+        self::assertSame(409, $this->apply($job)->getStatusCode());
+    }
+
+    public function testRejectDownloadIncludesSkippedAndConflictingRows(): void
+    {
+        $job = $this->samplePreview();
+        $response = $this->get('/api/imports/' . $job . '/rejects.csv');
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('text/csv; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        self::assertSame('attachment; filename="rejects.csv"', $response->getHeaderLine('Content-Disposition'));
+        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+        $rows = $this->csv((string) $response->getBody());
+        self::assertCount(5, $rows);
+        self::assertSame(['5', '10', '15', '16'], array_column(array_slice($rows, 1), 0));
+        self::assertSame('input:email', $rows[0][8]);
+        self::assertSame('invalid_email', $rows[1][2]);
+        self::assertSame('role_conflict_in_file', $rows[3][2]);
+    }
+
+    public function testRejectCsvEscapesFormulasAndPreservesInvalidBytes(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_reject_');
+        self::assertNotFalse($path);
+        $file = fopen($path, 'wb');
+        self::assertNotFalse($file);
+        try {
+            $header = ['email', 'first_name', 'last_name', 'course_code', 'role', 'starts_at', 'ends_at',
+                'status', 'source_updated_at', '=header', "raw\xFF", 'nul', 'dash', 'unicode'];
+            $row = ['invalid', " \t=2+2", '@Name', 'C', 'student', '2026-01-01T12:00:00',
+                '2026-12-01T12:00:00', 'active', '2026-01-01T12:00:00', '+cmd', "\xF8", "\0A",
+                '-42', "\u{00A0}=1+2"];
+            fputcsv($file, $header, ',', '"', '', "\n");
+            fputcsv($file, $row, ',', '"', '', "\n");
+            fwrite($file, "\n");
+            fclose($file);
+            $upload = new UploadedFile($path, 'rejects.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $response = $this->app()->handle($request);
+            self::assertSame(201, $response->getStatusCode());
+            $job = $this->json($response)['id'];
+            $download = $this->get('/api/imports/' . $job . '/rejects.csv');
+            self::assertSame(200, $download->getStatusCode());
+            $content = (string) $download->getBody();
+            self::assertTrue(mb_check_encoding($content, 'UTF-8'));
+            self::assertStringNotContainsString("\0", $content);
+            $rows = $this->csv($content);
+            self::assertCount(3, $rows);
+            self::assertSame('input:=header', $rows[0][17]);
+            self::assertSame('input_bytes:' . base64_encode("raw\xFF"), $rows[0][18]);
+            self::assertSame("' \t=2+2", $rows[1][9]);
+            self::assertSame("'@Name", $rows[1][10]);
+            self::assertSame("'+cmd", $rows[1][17]);
+            self::assertSame("'+A==", $rows[1][18]);
+            self::assertSame(base64_encode("\0A"), $rows[1][19]);
+            self::assertSame("'-42", $rows[1][20]);
+            self::assertSame("'\u{00A0}=1+2", $rows[1][21]);
+            self::assertSame([11, 12], json_decode($rows[1][6], true, 512, JSON_THROW_ON_ERROR));
+            self::assertSame([2, 3, 10, 11, 13, 14], json_decode($rows[1][7], true, 512, JSON_THROW_ON_ERROR));
+            self::assertSame("\xF8", base64_decode(substr($rows[1][18], 1), true));
+            self::assertSame('true', $rows[2][5]);
+            self::assertCount(8, $rows[2]);
+        } finally {
+            if (is_resource($file)) {
+                fclose($file);
+            }
+            unlink($path);
+        }
+    }
+
+    public function testHeaderOnlyPreviewProducesMetadataOnlyRejectHeader(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_header_');
+        self::assertNotFalse($path);
+        try {
+            $header = 'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at';
+            file_put_contents($path, $header . "\n");
+            $upload = new UploadedFile($path, 'header.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $preview = $this->app()->handle($request);
+            self::assertSame(201, $preview->getStatusCode());
+            $job = $this->json($preview)['id'];
+            $response = $this->get('/api/imports/' . $job . '/rejects.csv');
+            self::assertSame(200, $response->getStatusCode());
+            $rows = $this->csv((string) $response->getBody());
+            self::assertCount(1, $rows);
+            self::assertCount(8, $rows[0]);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testPreviewWithoutRejectsStillIncludesInputHeaders(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_valid_');
+        self::assertNotFalse($path);
+        try {
+            $header = 'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at';
+            $row = 'a@example.com,A,B,C,student,2026-01-01T12:00:00,2026-12-01T12:00:00,active,2026-01-01T12:00:00';
+            file_put_contents($path, $header . "\n" . $row . "\n");
+            $upload = new UploadedFile($path, 'valid.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $preview = $this->app()->handle($request);
+            self::assertSame(201, $preview->getStatusCode());
+            $response = $this->get('/api/imports/' . $this->json($preview)['id'] . '/rejects.csv');
+            $rows = $this->csv((string) $response->getBody());
+            self::assertCount(1, $rows);
+            self::assertSame('input:email', $rows[0][8]);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testRejectDownloadIncludesStaleAndDuplicateRows(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_reasons_');
+        self::assertNotFalse($path);
+        $file = fopen($path, 'wb');
+        self::assertNotFalse($file);
+        try {
+            $header = ['email', 'first_name', 'last_name', 'course_code', 'role', 'starts_at', 'ends_at',
+                'status', 'source_updated_at'];
+            fputcsv($file, $header, ',', '"', '', "\n");
+            foreach (['2026-01-02T13:00:00', '2026-01-02T13:00:00', '2026-01-01T13:00:00'] as $updated) {
+                $row = ['same@example.com', 'First', 'Last', 'A', 'student', '2026-02-01T13:00:00',
+                    '2026-11-01T13:00:00', 'active', $updated];
+                fputcsv($file, $row, ',', '"', '', "\n");
+            }
+            fclose($file);
+            $upload = new UploadedFile($path, 'duplicates.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $job = $this->json($this->app()->handle($request))['id'];
+            $response = $this->get('/api/imports/' . $job . '/rejects.csv');
+            self::assertSame(200, $response->getStatusCode());
+            $rows = $this->csv((string) $response->getBody());
+            self::assertCount(3, $rows);
+            self::assertSame(['2', '3'], array_column(array_slice($rows, 1), 0));
+            self::assertSame(['duplicate_in_file', 'stale_source'], array_column(array_slice($rows, 1), 2));
+        } finally {
+            if (is_resource($file)) {
+                fclose($file);
+            }
+            unlink($path);
+        }
+    }
+
+    public function testRejectDownloadExplainsEqualTimestampDifference(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_equal_');
+        self::assertNotFalse($path);
+        try {
+            $header = 'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at';
+            $row = 'same@example.com,First,Last,A,%s,2026-02-01T13:00:00,2026-11-01T13:00:00,'
+                . 'active,2026-01-02T13:00:00';
+            file_put_contents($path, $header . "\n" . sprintf($row, 'student') . "\n");
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview');
+            $student = new UploadedFile($path, 'equal.csv', 'text/csv');
+            $first = $this->app()->handle($request->withUploadedFiles(['file' => $student]));
+            self::assertSame(201, $first->getStatusCode());
+            self::assertSame(200, $this->apply($this->json($first)['id'])->getStatusCode());
+
+            file_put_contents($path, $header . "\n" . sprintf($row, 'teacher') . "\n");
+            $teacher = new UploadedFile($path, 'equal.csv', 'text/csv');
+            $second = $this->app()->handle($request->withUploadedFiles(['file' => $teacher]));
+            self::assertSame(201, $second->getStatusCode());
+            $job = $this->json($second)['id'];
+            $response = $this->get('/api/imports/' . $job . '/rejects.csv');
+            $rows = $this->csv((string) $response->getBody());
+            self::assertSame('stale_source', $rows[1][2]);
+            self::assertStringContainsString('equal', $rows[1][4]);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testLargeRejectExportRemainsWithinMemoryLimit(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'http_large_reject_');
+        self::assertNotFalse($path);
+        $file = fopen($path, 'wb');
+        self::assertNotFalse($file);
+        try {
+            $header = ['email', 'first_name', 'last_name', 'course_code', 'role', 'starts_at',
+                'ends_at', 'status', 'source_updated_at'];
+            fputcsv($file, $header, ',', '"', '', "\n");
+            for ($line = 1; $line <= 12; $line++) {
+                $row = ['invalid-' . $line, str_repeat('N', 262144), 'Person', 'Course', 'student',
+                    '2026-01-01T12:00:00', '2026-12-01T12:00:00', 'active', '2026-01-01T12:00:00'];
+                fputcsv($file, $row, ',', '"', '', "\n");
+            }
+            fclose($file);
+            $upload = new UploadedFile($path, 'large.csv', 'text/csv', filesize($path));
+            $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+                ->withUploadedFiles(['file' => $upload]);
+            $preview = $this->app()->handle($request);
+            self::assertSame(201, $preview->getStatusCode());
+            $job = $this->json($preview)['id'];
+            $response = $this->get('/api/imports/' . $job . '/rejects.csv');
+            self::assertSame(200, $response->getStatusCode());
+            self::assertGreaterThan(2097152, $response->getBody()->getSize());
+        } finally {
+            if (is_resource($file)) {
+                fclose($file);
+            }
+            unlink($path);
+        }
+    }
+
     public function testInvalidRawBytesDoNotBreakJsonResponses(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'http_bytes_');
@@ -301,9 +551,62 @@ final class HttpPreviewTest extends TestCase
             $decodedPage = json_decode($page, true, 512, JSON_THROW_ON_ERROR);
             self::assertSame([10], array_column($decodedPage['rows'], 'line'));
             self::assertSame(0, $this->tableCount('enrolments'));
+            $rejects = file_get_contents($url . '/api/imports/' . $created['id'] . '/rejects.csv');
+            self::assertNotFalse($rejects);
+            self::assertCount(5, $this->csv($rejects));
+            $applyContext = stream_context_create(['http' => [
+                'method' => 'POST',
+                'header' => 'Content-Type: application/json',
+                'content' => '{}',
+                'timeout' => 30,
+                'ignore_errors' => true,
+            ]]);
+            $applied = file_get_contents($url . '/api/imports/' . $created['id'] . '/apply', false, $applyContext);
+            self::assertNotFalse($applied);
+            self::assertStringContainsString('200', $http_response_header[0] ?? '');
+            self::assertSame('applied', json_decode($applied, true, 512, JSON_THROW_ON_ERROR)['status']);
+            self::assertSame(32, $this->tableCount('enrolments'));
         } finally {
             proc_terminate($server);
             proc_close($server);
+        }
+    }
+
+    private function samplePreview(): int
+    {
+        $sample = dirname(__DIR__, 2) . '/sample/enrolments_sample.csv';
+        $upload = new UploadedFile($sample, 'sample.csv', 'text/csv', filesize($sample));
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/preview')
+            ->withUploadedFiles(['file' => $upload]);
+        $response = $this->app()->handle($request);
+        self::assertSame(201, $response->getStatusCode());
+        $id = $this->json($response)['id'];
+        self::assertIsInt($id);
+        return $id;
+    }
+
+    private function apply(int $id): ResponseInterface
+    {
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/api/imports/' . $id . '/apply')
+            ->withHeader('Content-Type', 'application/json');
+        return $this->app()->handle($request);
+    }
+
+    /** @return list<list<string|null>> */
+    private function csv(string $content): array
+    {
+        $file = fopen('php://temp', 'w+b');
+        self::assertIsResource($file);
+        try {
+            fwrite($file, $content);
+            rewind($file);
+            $rows = [];
+            while (($row = fgetcsv($file, 0, ',', '"', '')) !== false) {
+                $rows[] = $row;
+            }
+            return $rows;
+        } finally {
+            fclose($file);
         }
     }
 

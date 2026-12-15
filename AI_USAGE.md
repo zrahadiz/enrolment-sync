@@ -71,3 +71,7 @@ PHPStan reported that the initial Slim application return type lacked its generi
 Codex assisted with reusing the import staging core for HTTP previews, bounded uploads, paginated result retrieval and their tests.
 
 PHPStan reported the initial upload loop's repeated EOF check as always true. The loop was restructured to check EOF after an empty read, and the analysis and upload tests were rerun.
+
+## Phase 7C: HTTP apply and reject export
+
+Codex assisted with connecting the transactional apply service to HTTP and with the bounded reject CSV exporter and tests. The developer chose to include all skipped and conflicted rows and to preserve invalid field bytes using base64 with column positions.

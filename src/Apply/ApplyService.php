@@ -39,7 +39,7 @@ final readonly class ApplyService
             $statement->execute([$jobId]);
             $job = $statement->fetch(PDO::FETCH_ASSOC);
             if ($job === false) {
-                throw new RuntimeException('Import job was not found.');
+                throw new ImportJobNotFoundException('Import job was not found.');
             }
             if ($job['status'] === 'applied') {
                 $this->connection->commit();
@@ -50,7 +50,7 @@ final readonly class ApplyService
                 return new ApplyResult(ApplyStatus::Outdated, $revision, false);
             }
             if ($job['status'] !== 'previewed' || $job['base_revision'] === null) {
-                throw new RuntimeException('Import job does not have an applicable preview.');
+                throw new ImportNotApplicableException('Import job does not have an applicable preview.');
             }
 
             $writer = new ApplyWriter($this->connection);
