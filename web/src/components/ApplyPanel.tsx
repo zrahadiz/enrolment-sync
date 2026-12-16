@@ -10,6 +10,7 @@ interface ApplyPanelProps {
   uploading: boolean;
   confirming: boolean;
   applying: boolean;
+  removalsReady: boolean;
   buildPreview: () => Promise<void>;
   onApply: (confirmEmptySnapshot?: boolean) => Promise<void>;
   onRequestApply: () => void;
@@ -17,7 +18,7 @@ interface ApplyPanelProps {
 }
 
 export function ApplyPanel({
-  summary, applyResult, outdated, uploadError, applyError, uploading, confirming, applying,
+  summary, applyResult, outdated, uploadError, applyError, uploading, confirming, applying, removalsReady,
   buildPreview, onApply, onRequestApply, onCancelApply,
 }: ApplyPanelProps) {
   const [emptyConfirmed, setEmptyConfirmed] = useState(false);
@@ -52,6 +53,7 @@ export function ApplyPanel({
           <p>Check that this file is a current, complete snapshot before applying.</p>
           {summary.snapshot_preview?.status === 'allowed' && <p>{summary.snapshot_preview.total.toLocaleString()} unmatched enrolments will be removed.</p>}
           {summary.snapshot_preview?.status === 'withheld' && <p>Unmatched enrolments will be kept because this file has rejected or stale records.</p>}
+          {!removalsReady && <p>Load the unmatched enrolments below before applying.</p>}
         </div>
       )}
 
@@ -71,7 +73,7 @@ export function ApplyPanel({
             {uploading ? 'Creating preview…' : 'Create fresh preview'}
           </button>
         ) : !applyResult && !confirming ? (
-          <button type="button" className="primary-button" onClick={onRequestApply}>Apply import</button>
+          <button type="button" className="primary-button" onClick={onRequestApply} disabled={!removalsReady}>Apply import</button>
         ) : null}
       </div>
 
@@ -86,7 +88,7 @@ export function ApplyPanel({
             <button type="button" className="secondary-button" onClick={() => { setEmptyConfirmed(false); onCancelApply(); }} disabled={applying}>
               Cancel
             </button>
-            <button type="button" className="primary-button" onClick={() => void onApply(emptySnapshot && emptyConfirmed)} disabled={applying || (emptySnapshot && !emptyConfirmed)}>
+            <button type="button" className="primary-button" onClick={() => void onApply(emptySnapshot && emptyConfirmed)} disabled={applying || !removalsReady || (emptySnapshot && !emptyConfirmed)}>
               {applying ? 'Applying…' : 'Confirm apply'}
             </button>
           </div>

@@ -15,12 +15,15 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [removalPreviewReady, setRemovalPreviewReady] = useState(false);
   const {
     confirming, applying, applyError, outdated, applyResult,
     requestApply, cancelApply, resetApply, onApply,
   } = useApplyPreview(summary?.id ?? null);
   const acceptedRows = usePreviewRows(summary, 'accepted');
   const rejectedRows = usePreviewRows(summary, 'rejected');
+  const snapshot = summary?.snapshot_preview;
+  const removalsReady = !snapshot || snapshot.status === 'withheld' || snapshot.total === 0 || removalPreviewReady;
 
   function chooseFile(next: File | null) {
     setUploadError('');
@@ -41,6 +44,7 @@ function App() {
       const next = await getSummary(id);
       acceptedRows.prepareForPreview();
       rejectedRows.prepareForPreview();
+      setRemovalPreviewReady(false);
       setSummary(next);
       resetApply();
     } catch (error: unknown) {
@@ -124,6 +128,7 @@ function App() {
             <ApplyPanel
               key={`apply-${summary.id}`}
               summary={summary} applyResult={applyResult} outdated={outdated} uploadError={uploadError}
+              removalsReady={removalsReady}
               applyError={applyError} uploading={uploading} confirming={confirming} applying={applying}
               buildPreview={buildPreview} onApply={onApply}
               onRequestApply={requestApply}
@@ -132,7 +137,8 @@ function App() {
             <PreviewResults
               summary={summary} acceptedRows={acceptedRows} rejectedRows={rejectedRows} applyResult={applyResult}
             />
-            <RemovalPreview key={`removals-${summary.id}`} summary={summary} applyResult={applyResult} />
+            <RemovalPreview key={`removals-${summary.id}`} summary={summary} applyResult={applyResult}
+              onReadyChange={setRemovalPreviewReady} />
           </section>
         )}
         <footer className="footer"><span>ENROLMENT SYNC <span className="footer-dot">•</span> SIS IMPORT WORKSPACE</span><span>Thoughtful changes, clear results.</span></footer>

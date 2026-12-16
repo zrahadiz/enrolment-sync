@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { getRemovals } from '../api';
 import type { ApplyResult, ImportSummary, RemovalPage } from '../api';
 
-export function RemovalPreview({ summary, applyResult = null }: { summary: ImportSummary; applyResult?: ApplyResult | null }) {
+export function RemovalPreview({ summary, applyResult = null, onReadyChange }: {
+  summary: ImportSummary; applyResult?: ApplyResult | null; onReadyChange?: (ready: boolean) => void;
+}) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<RemovalPage | null>(null);
   const [error, setError] = useState('');
@@ -12,15 +14,26 @@ export function RemovalPreview({ summary, applyResult = null }: { summary: Impor
   useEffect(() => {
     if (!snapshot || snapshot.total === 0) return;
     const controller = new AbortController();
+    onReadyChange?.(false);
     setData(null);
     setError('');
     getRemovals(summary.id, page, controller.signal)
-      .then(setData)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.status !== snapshot.status || result.total !== snapshot.total || result.rows.length === 0) {
+          throw new Error('Removal preview is incomplete. Try again.');
+        }
+        setData(result);
+        onReadyChange?.(true);
+      })
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load records.');
+        if (!controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : 'Could not load records.');
+          onReadyChange?.(false);
+        }
       });
     return () => controller.abort();
-  }, [summary.id, snapshot?.total, page, retry]);
+  }, [summary.id, snapshot?.status, snapshot?.total, page, retry, onReadyChange]);
 
   return (
     <section className="results-panel panel result-group" aria-labelledby="removal-preview-title">
@@ -48,9 +61,9 @@ export function RemovalPreview({ summary, applyResult = null }: { summary: Impor
             </tr>)}</tbody>
           </table></div>
           <div className="pagination"><span>{data.total.toLocaleString()} unmatched enrolments</span><div>
-            <button type="button" aria-label="Previous unmatched enrolments page" disabled={page <= 1} onClick={() => setPage(page - 1)}>←</button>
+            <button type="button" aria-label="Previous unmatched enrolments page" disabled={page <= 1} onClick={() => { onReadyChange?.(false); setPage(page - 1); }}>←</button>
             <span>Page {page} of {Math.ceil(data.total / data.limit)}</span>
-            <button type="button" aria-label="Next unmatched enrolments page" disabled={page * data.limit >= data.total} onClick={() => setPage(page + 1)}>→</button>
+            <button type="button" aria-label="Next unmatched enrolments page" disabled={page * data.limit >= data.total} onClick={() => { onReadyChange?.(false); setPage(page + 1); }}>→</button>
           </div></div>
         </>
       ) : null}

@@ -33,6 +33,8 @@ Schema initialization is repeatable for the current schema; it is not a database
 
 The preview lists existing enrolments with no matching validated record. Applying a clean complete snapshot removes those enrolments together with the other eligible changes. Removals are withheld when any row is invalid, conflicting or stale; an invalid row might correspond to an unmatched enrolment. A header-only file represents an empty snapshot and requires an additional acknowledgement before it can remove all enrolments.
 
+When removals are planned, the unmatched-enrolment list must load before Apply is enabled. If it cannot be loaded, use **Try again** in that section.
+
 Applying a preview changes the configured application database. The sample file at `sample/enrolments_sample.csv` is useful for trying the flow. On an empty database it produces 32 creates, two skips and two conflicts. The web and CLI exclude both conflicting rows.
 
 Previews with selections from the former conflict-resolution workflow must be recreated before apply. The legacy selections table remains in place to detect them; already-applied imports are not reversed.

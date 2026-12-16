@@ -163,3 +163,7 @@ Codex assisted with connecting snapshot removals to transactional apply, adding 
 The first lint run flagged an overlong CLI call; it was reformatted before rerunning lint.
 
 The first frontend test run found duplicate React keys after adding confirmation reset behavior; distinct keys were assigned to the two preview panels.
+
+## Removal preview availability
+
+During the final review, Codex identified that apply remained available after the removal list failed to load. A regression test reproduced the issue before the UI was changed to require a successful removal-list response when removals are planned.

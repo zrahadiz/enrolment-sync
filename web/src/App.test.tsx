@@ -33,6 +33,11 @@ const row = {
   change_details: { enrolment: { before: null, after: { role: 'student', status: 'active' } } },
 };
 
+const removalRows = [1, 2].map((id) => ({
+  enrolment_id: id, email: `person${id}@example.test`, first_name: 'Example', last_name: 'Person',
+  course_code: `COURSE-${id}`, role: 'student', status: 'active',
+}));
+
 function response(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -62,6 +67,30 @@ describe('import preview', () => {
     await user.click(screen.getByRole('button', { name: 'Next unmatched enrolments page' }));
     expect(await screen.findByText('person2@example.test')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next unmatched enrolments page' })).toBeDisabled();
+  });
+
+  it('blocks applying removals until the removal preview loads successfully', async () => {
+    let removalRequests = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname.endsWith('/preview')) return response({ id: 42 }, 201);
+      if (url.pathname.endsWith('/removals')) {
+        removalRequests++;
+        return removalRequests === 1 ? response({ error: 'Could not load removals.' }, 500)
+          : response({ status: 'allowed', page: 1, limit: 10, total: 2, rows: removalRows });
+      }
+      if (url.pathname.endsWith('/rows')) return response({ id: 42, page: 1, limit: 10, total: 0, rows: [] });
+      return response({ ...summary, snapshot_preview: { status: 'allowed', total: 2 } });
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'students.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Preview import' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load removals.');
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('person1@example.test')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply import' })).toBeEnabled();
   });
 
   it('shows conflicting rows in the review without requesting a choice', async () => {
@@ -290,7 +319,7 @@ describe('import preview', () => {
         expect(JSON.parse(String(init?.body))).toEqual({ confirm_empty_snapshot: true });
         return response({ status: 'applied', revision: 1, domain_changed: true, already_applied: false, removed: 2 });
       }
-      if (url.pathname.endsWith('/removals')) return response({ status: 'empty', page: 1, limit: 10, total: 2, rows: [] });
+      if (url.pathname.endsWith('/removals')) return response({ status: 'empty', page: 1, limit: 10, total: 2, rows: removalRows });
       if (url.pathname.endsWith('/rows')) return response({ id: 42, page: 1, limit: 10, total: 0, rows: [] });
       return response({ ...summary, total: 0, snapshot_preview: { status: 'empty', total: 2 } });
     });
@@ -300,6 +329,7 @@ describe('import preview', () => {
     await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'empty.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Preview import' }));
     await screen.findByRole('heading', { name: 'Review your import' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply import' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Apply import' }));
     expect(screen.getByRole('button', { name: 'Confirm apply' })).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /remove all 2 existing enrolments/i }));
@@ -313,7 +343,7 @@ describe('import preview', () => {
       const url = new URL(String(input), 'http://localhost');
       if (url.pathname.endsWith('/preview')) return response({ id: ++previewId }, 201);
       if (url.pathname.endsWith('/apply')) return response({ status: 'outdated', error: 'Preview is outdated.' }, 409);
-      if (url.pathname.endsWith('/removals')) return response({ status: 'empty', page: 1, limit: 10, total: 2, rows: [] });
+      if (url.pathname.endsWith('/removals')) return response({ status: 'empty', page: 1, limit: 10, total: 2, rows: removalRows });
       if (url.pathname.endsWith('/rows')) return response({ id: previewId, page: 1, limit: 10, total: 0, rows: [] });
       return response({ ...summary, id: previewId, total: 0, snapshot_preview: { status: 'empty', total: 2 } });
     }));
@@ -322,11 +352,13 @@ describe('import preview', () => {
     await user.upload(screen.getByLabelText(/choose a csv file/i), new File(['csv'], 'empty.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: 'Preview import' }));
     await screen.findByRole('heading', { name: 'Review your import' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply import' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Apply import' }));
     await user.click(screen.getByRole('checkbox', { name: /remove all 2 existing enrolments/i }));
     await user.click(screen.getByRole('button', { name: 'Confirm apply' }));
     await user.click(await screen.findByRole('button', { name: 'Create fresh preview' }));
     await waitFor(() => expect(screen.getByRole('link', { name: 'Download rejects.csv' })).toHaveAttribute('href', '/api/imports/43/rejects.csv'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply import' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Apply import' }));
     expect(screen.getByRole('button', { name: 'Confirm apply' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: /remove all 2 existing enrolments/i })).not.toBeChecked();
